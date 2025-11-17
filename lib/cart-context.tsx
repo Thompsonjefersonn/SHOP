@@ -11,7 +11,7 @@ export interface CartItem {
 }
 
 interface CartContextType {
-  items: CartItem[]
+  items: CartItem[] 
   addToCart: (productId: string, quantity: number, price: number, name: string) => void
   removeFromCart: (productId: string) => void
   updateQuantity: (productId: string, quantity: number) => void
