@@ -17,6 +17,7 @@
     "@vercel/analytics": "1.3.1",
     "amazon-cognito-identity-js": "^6.3.16",
     "autoprefixer": "^10.4.20",
+    "aws-amplify": "^6.15.8",
     "aws-jwt-verify": "^5.1.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

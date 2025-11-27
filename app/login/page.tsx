@@ -1,181 +1,114 @@
-"use client";
+"use client"
 
-import React, { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import Link from "next/link";
-import { AlertCircle } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
-
-console.log("Cognito config (client):", {
-  userPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID,
-  clientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID,
-});
-
-/**
- * Client-only login page using amazon-cognito-identity-js (SRP).
- * - dynamic import used so this file is safe with Next app-router (SSR).
- * - Tokens are stored via loginLocal() in AuthProvider (keystore + setUser).
- */
+import React, { useState } from "react"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import Link from "next/link"
+import { AlertCircle } from "lucide-react"
+// ✅ UPDATED: Import fungsi v6 dari path '/auth'
+import { signIn, signOut, getCurrentUser, confirmSignIn } from "aws-amplify/auth"
 
 export default function LoginPage() {
-  const router = useRouter();
-  const cognitoUserRef = useRef<any | null>(null);
-  const { loginLocal } = useAuth();
+  const router = useRouter()
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [needNewPassword, setNeedNewPassword] = useState(false);
+  // State Form
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [needNewPassword, setNeedNewPassword] = useState(false)
 
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  // Di v6, kita tidak perlu menyimpan object user untuk challenge secara manual
+  // Amplify menanganinya secara internal.
+  
+  const [error, setError] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
 
+  // --- LOGIC 1: LOGIN UTAMA (UPDATED v6) ---
   async function doClientLogin(username: string, pwd: string) {
-    setError(null);
-    setIsLoading(true);
+    setError(null)
+    setIsLoading(true)
 
     try {
-      // dynamic import to avoid bundler/SSR issues
-      const amazon = await import("amazon-cognito-identity-js");
-
-      const poolData = {
-        UserPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID || "",
-        ClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID || "",
-      };
-
-      if (!poolData.UserPoolId || !poolData.ClientId) {
-        throw new Error(
-          "Cognito config missing. Check NEXT_PUBLIC_COGNITO_USER_POOL_ID and NEXT_PUBLIC_COGNITO_CLIENT_ID"
-        );
+      // 0) Bersihkan session lama jika ada (Best practice sebelum login baru)
+      try {
+        await signOut() 
+      } catch (e) {
+        // Abaikan error jika memang tidak ada user yang login
       }
 
-      const userPool = new amazon.CognitoUserPool(poolData);
+   
+      const { isSignedIn, nextStep } = await signIn({ 
+        username, 
+        password: pwd 
+      })
 
-      const authDetails = new amazon.AuthenticationDetails({
-        Username: username,
-        Password: pwd,
-      });
+      console.log("SignIn Result:", { isSignedIn, nextStep })
 
-      const cognitoUser = new amazon.CognitoUser({
-        Username: username,
-        Pool: userPool,
-      });
+   
+      if (nextStep.signInStep === "CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED") {
+        setNeedNewPassword(true)
+        setIsLoading(false)
+        return
+      }
 
-      // save reference if challenge flows required
-      cognitoUserRef.current = cognitoUser;
+      // 3) Jika sukses login langsung
+      if (isSignedIn) {
+        console.log("Login Sukses via Amplify!")
+        router.push("/")
+      }
 
-      await new Promise<void>((resolve, reject) => {
-        cognitoUser.authenticateUser(authDetails, {
-          onSuccess: (session: any) => {
-            try {
-              const idToken = session.getIdToken().getJwtToken();
-              const accessToken = session.getAccessToken().getJwtToken();
-              const refreshToken = session.getRefreshToken()?.getToken();
-
-              // update AuthProvider (which will persist tokens and set user)
-              loginLocal({
-                idToken,
-                accessToken,
-                refreshToken,
-              });
-
-              resolve();
-            } catch (e) {
-              reject(e);
-            }
-          },
-          onFailure: (err: any) => {
-            reject(err);
-          },
-          newPasswordRequired: (userAttributes: any, requiredAttributes: any) => {
-            // show new password UI
-            setNeedNewPassword(true);
-            setIsLoading(false);
-            // keep cognitoUserRef to complete challenge later
-            cognitoUserRef.current = cognitoUser;
-          },
-        });
-      });
-
-      // successful login
-      setIsLoading(false);
-      router.push("/products");
     } catch (err: any) {
-      console.error("Login error:", err);
-      const msg = err?.message ?? String(err);
-      setError(msg);
-      setIsLoading(false);
+      console.error("Login error:", err)
+      // Tampilkan pesan error
+      setError(err.message || String(err) || "Failed to login")
+      setIsLoading(false)
     }
   }
+
 
   async function completeNewPassword(newPwd: string) {
-    setError(null);
-    setIsLoading(true);
+    setError(null)
+    setIsLoading(true)
+
     try {
-      const amazon = await import("amazon-cognito-identity-js");
+      const { isSignedIn, nextStep } = await confirmSignIn({ 
+        challengeResponse: newPwd 
+      })
 
-      const cognitoUser = cognitoUserRef.current;
-      if (!cognitoUser) throw new Error("No cognito user to complete challenge for");
+      console.log("ConfirmSignIn Result:", { isSignedIn, nextStep })
 
-      // complete new password; attributes object can be {} or include attributes
-      cognitoUser.completeNewPasswordChallenge(
-        newPwd,
-        {},
-        {
-          onSuccess: (session: any) => {
-            try {
-              const idToken = session.getIdToken().getJwtToken();
-              const accessToken = session.getAccessToken().getJwtToken();
-              const refreshToken = session.getRefreshToken()?.getToken();
+      if (isSignedIn) {
+        router.push("/")
+      } else {
+        // Jika masih ada step lain (jarang terjadi untuk case ini, tapi jaga-jaga)
+        setError(`Login incomplete. Next step: ${nextStep.signInStep}`)
+        setIsLoading(false)
+      }
 
-              // persist via AuthProvider
-              loginLocal({
-                idToken,
-                accessToken,
-                refreshToken,
-              });
-
-              setNeedNewPassword(false);
-              setIsLoading(false);
-              router.push("/products");
-            } catch (e) {
-              setIsLoading(false);
-              setError("Error handling session after new password");
-            }
-          },
-          onFailure: (err: any) => {
-            console.error("completeNewPassword failed", err);
-            setError(err?.message ?? "Failed to set new password");
-            setIsLoading(false);
-          },
-        } as any
-      );
     } catch (err: any) {
-      console.error(err);
-      setError(err?.message ?? "Something went wrong");
-      setIsLoading(false);
+      console.error("New password error:", err)
+      setError(err.message || String(err) || "Failed to set new password")
+      setIsLoading(false)
     }
   }
 
+  // --- HANDLERS UI ---
   function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const trimmed = email.trim();
-    if (!trimmed || !password) {
-      setError("Email and password are required");
-      return;
+    e.preventDefault()
+    if (!email || !password) {
+      setError("Email and password are required")
+      return
     }
-    doClientLogin(trimmed, password);
+    doClientLogin(email, password)
   }
 
   function handleNewPasswordSubmit(e: React.FormEvent) {
-    e.preventDefault();
+    e.preventDefault()
     if (!newPassword) {
-      setError("New password required");
-      return;
+      setError("New password required")
+      return
     }
-    completeNewPassword(newPassword);
+    completeNewPassword(newPassword)
   }
 
   return (
@@ -194,33 +127,29 @@ export default function LoginPage() {
         )}
 
         {!needNewPassword ? (
-          <form onSubmit={handleSubmit} className="space-y-4" aria-describedby={error ? "login-error" : undefined}>
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-medium mb-2">Email</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-primary outline-none"
                 placeholder="you@example.com"
                 required
-                autoComplete="email"
               />
             </div>
-
             <div>
               <label className="block text-sm font-medium mb-2">Password</label>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-primary outline-none"
                 placeholder="••••••••"
                 required
-                autoComplete="current-password"
               />
             </div>
-
             <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
               {isLoading ? "Signing in..." : "Sign In"}
             </Button>
@@ -234,53 +163,40 @@ export default function LoginPage() {
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-primary outline-none"
                 placeholder="New password"
+                required
               />
             </div>
             <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
-              {isLoading ? "Submitting..." : "Set new password"}
+              {isLoading ? "Updating Password..." : "Set New Password"}
             </Button>
           </form>
         )}
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-border" />
+        {!needNewPassword && (
+          <div className="space-y-2 pt-4 border-t">
+            <p className="text-xs text-center text-gray-500 uppercase">Demo Credentials</p>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => doClientLogin("user@test.com", "userpassword")}
+              disabled={isLoading}
+            >
+              Login as User
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => doClientLogin("admin@test.com", "adminpassword")}
+              disabled={isLoading}
+            >
+              Login as Admin
+            </Button>
           </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="px-2 bg-white text-neutral-600">Demo Credentials</span>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full bg-transparent"
-            onClick={() => {
-              setEmail("user@test.com");
-              setPassword("userpassword");
-              doClientLogin("user@test.com", "userpassword");
-            }}
-            disabled={isLoading}
-          >
-            Demo Customer
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full bg-transparent"
-            onClick={() => {
-              setEmail("admin@test.com");
-              setPassword("adminpassword");
-              doClientLogin("admin@test.com", "adminpassword");
-            }}
-            disabled={isLoading}
-          >
-            Demo Admin
-          </Button>
-        </div>
+        )}
 
         <p className="text-center text-sm text-neutral-600">
           Don't have an account?{" "}
@@ -290,5 +206,5 @@ export default function LoginPage() {
         </p>
       </div>
     </div>
-  );
+  )
 }

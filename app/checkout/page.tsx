@@ -1,33 +1,34 @@
 "use client"
 
 import type React from "react"
-
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useCart } from "@/lib/cart-context"
 import { useAuth } from "@/lib/auth-context"
-import { useOrders } from "@/lib/order-context"
+import { useOrders } from "@/lib/order-context" // Update import
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { ChevronRight } from "lucide-react"
-import { useEffect } from "react"
+import { ChevronRight, Loader2 } from "lucide-react" // Tambah icon Loader
 
 type CheckoutStep = "shipping" | "payment" | "review" | "confirmation"
 
 export default function CheckoutPage() {
-  const { items, getTotalPrice, getTotalItems, clearCart } = useCart()
+  const { items, getTotalPrice, clearCart } = useCart()
   const { user } = useAuth()
-  const { addOrder } = useOrders()
+  const { placeOrder } = useOrders() // Ganti addOrder jadi placeOrder
   const router = useRouter()
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>("shipping")
   const [promoCode, setPromoCode] = useState("")
   const [promoApplied, setPromoApplied] = useState(false)
   const [discount, setDiscount] = useState(0)
+  
+  // State baru untuk loading saat submit order
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Shipping Form
   const [shippingForm, setShippingForm] = useState({
-    fullName: user?.name || "",
+    fullName: user?.username || "",
     email: user?.email || "",
     address: "",
     city: "",
@@ -52,17 +53,20 @@ export default function CheckoutPage() {
       router.push("/login")
     }
     if (items.length === 0) {
-      router.push("/cart")
+      // Jika cart kosong, redirect, kecuali sedang di step konfirmasi
+      if (currentStep !== "confirmation") {
+        router.push("/cart")
+      }
     }
-  }, [user, items, router])
+  }, [user, items, router, currentStep])
 
   if (!user) {
     return null
   }
 
+  // --- Kalkulasi Frontend (Hanya untuk Tampilan / Estimasi) ---
+  // Kalkulasi final dan valid tetap dilakukan oleh Lambda
   const subtotal = getTotalPrice()
-  const baseShipping = subtotal > 50 ? 0 : 9.99
-
   const shippingCosts = {
     standard: subtotal > 50 ? 0 : 9.99,
     express: 19.99,
@@ -107,31 +111,31 @@ export default function CheckoutPage() {
     }
   }
 
-  const handlePlaceOrder = () => {
-    const order = {
-      id: Math.random().toString(36).substr(2, 9),
-      userId: user.id,
-      items: items.map((item) => ({
-        productId: item.productId,
-        name: item.name,
-        quantity: item.quantity,
-        price: item.price,
-      })),
-      subtotal,
-      shipping,
-      tax,
-      total,
-      status: "confirmed" as const,
-      shippingAddress: shippingForm,
-      shippingMethod,
-      promoCode: promoApplied ? promoCode : undefined,
-      discount: promoApplied ? discount : undefined,
-      createdAt: new Date().toISOString(),
-    }
+  // --- LOGIC UTAMA: INTEGRASI API GATEWAY ---
+  const handlePlaceOrder = async () => {
+    if (!user) return
 
-    addOrder(order)
-    clearCart()
-    setCurrentStep("confirmation")
+    setIsSubmitting(true) // Aktifkan loading
+
+    try {
+      // Panggil function context yang menembak API Gateway
+      await placeOrder({
+        userId: user.id, // ID User Raw
+        shippingAddress: shippingForm,
+        shippingMethod: shippingMethod,
+        promoCode: promoApplied ? promoCode : undefined,
+      })
+
+      // Jika sukses (tidak throw error):
+      clearCart() // Kosongkan cart di frontend
+      setCurrentStep("confirmation") // Pindah ke halaman sukses
+    } catch (error: any) {
+      console.error(error)
+      // Tampilkan error (bisa diganti Toast)
+      alert(`Checkout Failed: ${error.message || "Something went wrong"}`)
+    } finally {
+      setIsSubmitting(false) // Matikan loading
+    }
   }
 
   return (
@@ -345,10 +349,11 @@ export default function CheckoutPage() {
                   variant="outline"
                   className="flex-1 bg-transparent"
                   onClick={() => setCurrentStep("shipping")}
+                  disabled={isSubmitting}
                 >
                   Back
                 </Button>
-                <Button type="submit" className="flex-1">
+                <Button type="submit" className="flex-1" disabled={isSubmitting}>
                   Review Order
                 </Button>
               </div>
@@ -388,11 +393,24 @@ export default function CheckoutPage() {
                   variant="outline"
                   className="flex-1 bg-transparent"
                   onClick={() => setCurrentStep("payment")}
+                  disabled={isSubmitting}
                 >
                   Back
                 </Button>
-                <Button type="button" onClick={handlePlaceOrder} className="flex-1">
-                  Place Order
+                <Button 
+                  type="button" 
+                  onClick={handlePlaceOrder} 
+                  className="flex-1"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    "Place Order"
+                  )}
                 </Button>
               </div>
             </div>
@@ -403,7 +421,7 @@ export default function CheckoutPage() {
               <div className="text-6xl mb-4">✓</div>
               <h2 className="text-3xl font-bold">Order Confirmed!</h2>
               <p className="text-neutral-600">
-                Thank you for your purchase. You'll receive an email confirmation shortly.
+                Thank you for your purchase. Youll receive an email confirmation shortly.
               </p>
               <Link href="/orders">
                 <Button>View Your Orders</Button>
@@ -435,7 +453,7 @@ export default function CheckoutPage() {
             </div>
 
             <div className="flex justify-between text-sm">
-              <span>Tax (10%)</span>
+              <span>Tax (Est. 10%)</span>
               <span>${tax.toFixed(2)}</span>
             </div>
           </div>
@@ -456,8 +474,9 @@ export default function CheckoutPage() {
                     onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                     placeholder="SAVE10"
                     className="flex-1 px-2 py-2 border border-border rounded-lg text-sm"
+                    disabled={isSubmitting}
                   />
-                  <Button type="button" variant="outline" size="sm" onClick={applyPromoCode}>
+                  <Button type="button" variant="outline" size="sm" onClick={applyPromoCode} disabled={isSubmitting}>
                     Apply
                   </Button>
                 </div>

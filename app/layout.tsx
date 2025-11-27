@@ -9,6 +9,9 @@ import { ReviewProvider } from "@/lib/review-context"
 import { ProductProvider } from "@/lib/product-context"
 import Navigation from "@/components/navigation"
 
+// 1. Import ini WAJIB ADA (Jembatan ke Amplify)
+import ConfigureAmplifyClientSide from "@/components/ConfigureAmplifyClientSide"
+
 const geistSans = Geist({ subsets: ["latin"] })
 const geistMono = Geist_Mono({ subsets: ["latin"] })
 
@@ -25,6 +28,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${geistSans.className} bg-background text-foreground`}>
+        
+        {/* 2. Pasang Komponennya DI SINI (Di dalam body) */}
+        <ConfigureAmplifyClientSide />
+
         <AuthProvider>
           <CartProvider>
             <OrderProvider>

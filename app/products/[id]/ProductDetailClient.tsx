@@ -1,7 +1,6 @@
-// app/products/[id]/ProductDetailClient.tsx
 "use client"
 
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { useCart } from "@/lib/cart-context"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
@@ -9,6 +8,7 @@ import { Star, ShoppingCart } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import ProductReviews from "@/components/product-reviews"
+import Image from "next/image"
 
 type Product = {
   id: string
@@ -30,7 +30,62 @@ export default function ProductDetailClient({ product }: { product: Product }) {
   const { user } = useAuth()
   const router = useRouter()
 
-  const handleAddToCart = () => {
+  const [imageSrc, setImageSrc] = useState<string | null>(null)
+  const [imgError, setImgError] = useState(false)
+
+  useEffect(() => {
+    let mounted = true
+
+    const getImageUrl = (img?: string) => {
+      if (!img) return "/placeholder.png"
+      try {
+        const u = new URL(img)
+        return u.toString()
+      } catch {
+        // bukan absolute URL -> anggap key di bucket
+        return `https://shopco-product-images.s3.us-east-1.amazonaws.com/${encodeURIComponent(img)}`
+      }
+    }
+
+    const loadImage = async () => {
+      if (!product?.image) {
+        if (mounted) setImageSrc("/placeholder.png")
+        return
+      }
+
+      // kalau product.image sudah absolute URL -> pakai langsung
+      try {
+        new URL(product.image)
+        if (mounted) setImageSrc(product.image)
+        return
+      } catch {
+        // bukan absolute -> default ke S3 public url dulu
+      }
+
+      // Jika kamu pakai presigned URL (S3 private), uncomment bagian fetch presigned URL.
+      // Fallback: langsung pakai S3 public URL via getImageUrl
+      try {
+        // contoh: fetch presigned url dari API route (app/api/s3-url)
+        // const res = await fetch(`/api/s3-url?key=${encodeURIComponent(product.image)}`)
+        // if (res.ok) {
+        //   const json = await res.json()
+        //   if (mounted) setImageSrc(json.url ?? getImageUrl(product.image))
+        //   return
+        // }
+        // kalau tidak menggunakan presigned atau request gagal -> gunakan public URL
+        if (mounted) setImageSrc(getImageUrl(product.image))
+      } catch (err) {
+        console.error("Error getting image url:", err)
+        if (mounted) setImageSrc(getImageUrl(product.image))
+      }
+    }
+
+    loadImage()
+    return () => { mounted = false }
+  }, [product?.image])
+
+  const handleAddToCart = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault()
     if (!user) { router.push("/login"); return }
     addToCart(product.id, quantity, product.price, product.name)
     setAdded(true)
@@ -52,9 +107,25 @@ export default function ProductDetailClient({ product }: { product: Product }) {
       <Link href="/products" className="text-primary hover:underline mb-8 block">← Back to Products</Link>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-        <div className="bg-neutral-100 rounded-lg h-96 flex items-center justify-center overflow-hidden">
-          {product.image ? <img src={product.image} alt={product.name} className="w-full h-full object-cover" /> :
-            <div className="text-center"><p className="text-neutral-500">{product.name}</p></div>}
+        <div className="bg-neutral-100 rounded-lg h-96 flex items-center justify-center overflow-hidden relative">
+          {!imgError && imageSrc ? (
+            <Image
+              src={imageSrc}
+              alt={product.name}
+              fill
+              style={{ objectFit: "cover" }}
+              className="transition-transform duration-300"
+              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              onError={() => setImgError(true)}
+            />
+          ) : (
+            <Image
+              src="/placeholder.png"
+              alt="placeholder"
+              fill
+              style={{ objectFit: "cover" }}
+            />
+          )}
         </div>
 
         <div className="space-y-6">

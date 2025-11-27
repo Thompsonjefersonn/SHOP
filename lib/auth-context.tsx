@@ -1,128 +1,106 @@
-"use client";
+"use client"
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+
+// Import Amplify
+import { getCurrentUser, signOut, fetchAuthSession } from "aws-amplify/auth"
+import { Hub } from "aws-amplify/utils"
 
 export interface User {
-  id: string;
-  email?: string;
-  name?: string;
-  role: "customer" | "admin";
-  raw?: any;
+  id: string
+  username: string
+  email?: string
+  role: "customer" | "admin"
 }
 
 interface AuthContextType {
-  user: User | null;
-  isLoading: boolean;
-  loginLocal: (tokens: {
-    idToken?: string;
-    id_token?: string;
-    accessToken?: string;
-    access_token?: string;
-    refreshToken?: string;
-    refresh_token?: string;
-  }) => void;
-  logout: () => void;
+  user: User | null
+  isLoading: boolean
+  logout: () => Promise<void>
+  // loginLocal DIBUANG karena tidak diperlukan lagi
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-function decodeJwt(token: string): any | null {
-  try {
-    const payload = token.split(".")[1];
-    return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-  } catch {
-    return null;
-  }
-}
-
-function parseIdToken(idToken: string | null): User | null {
-  if (!idToken) return null;
-  const payload = decodeJwt(idToken);
-  if (!payload) return null;
-  const groups: string[] = payload["cognito:groups"] ?? [];
-  return {
-    id: payload.sub,
-    email: payload.email ?? payload.username,
-    name: payload.name ?? payload["cognito:username"] ?? undefined,
-    role: groups.includes("admin") ? "admin" : "customer",
-    raw: payload,
-  };
-}
-
-function loadStoredTokens() {
-  const idToken = localStorage.getItem("idToken") ?? localStorage.getItem("id_token");
-  const accessToken = localStorage.getItem("accessToken") ?? localStorage.getItem("access_token");
-  const refreshToken = localStorage.getItem("refreshToken") ?? localStorage.getItem("refresh_token");
-  return { idToken, accessToken, refreshToken };
-}
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const router = useRouter()
+
+  // Fungsi untuk membaca user dari Amplify Session
+  const checkUser = async () => {
+    try {
+      // 1. Cek apakah ada user login
+      const currentUser = await getCurrentUser()
+      
+      // 2. Ambil session untuk membaca Group/Role (Admin vs Customer)
+      const session = await fetchAuthSession()
+      const idTokenPayload = session.tokens?.idToken?.payload
+      
+      // Ambil groups dari payload (array string)
+      const groups = (idTokenPayload?.["cognito:groups"] as string[]) || []
+      const role = groups.includes("admin") ? "admin" : "customer"
+      const email = idTokenPayload?.email as string
+
+      setUser({
+        id: currentUser.userId,
+        username: currentUser.username,
+        email: email,
+        role: role,
+      })
+    } catch (error) {
+      console.log("User is not signed in")
+      setUser(null)
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   useEffect(() => {
-    try {
-      const { idToken } = loadStoredTokens();
-      if (idToken) {
-        const parsed = parseIdToken(idToken);
-        if (parsed) setUser(parsed);
+    // A. Cek saat pertama kali load
+    checkUser()
+
+    // B. Pasang "Telinga" (Hub Listener)
+    // Ini akan otomatis jalan saat kamu panggil signIn() di halaman login
+    const listener = Hub.listen("auth", (data) => {
+      const { payload } = data
+      
+      if (payload.event === "signedIn") {
+        console.log("AuthHub: User Logged In detected!")
+        checkUser() // Update state user
       }
-    } catch (e) {
-      console.error("auth bootstrap failed", e);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+      
+      if (payload.event === "signedOut") {
+        console.log("AuthHub: User Logged Out detected!")
+        setUser(null)
+        router.push("/") // Redirect ke home
+      }
+    })
 
-  const loginLocal = (tokens: {
-    idToken?: string;
-    id_token?: string;
-    accessToken?: string;
-    access_token?: string;
-    refreshToken?: string;
-    refresh_token?: string;
-  }) => {
-    const idT = tokens.idToken ?? tokens.id_token;
-    const accessT = tokens.accessToken ?? tokens.access_token;
-    const refreshT = tokens.refreshToken ?? tokens.refresh_token;
+    // Bersihkan listener saat unmount
+    return () => listener()
+  }, [router])
 
-    if (idT) {
-      // persist both forms so older code and new code both work
-      localStorage.setItem("idToken", idT);
-      localStorage.setItem("id_token", idT);
+  const logout = async () => {
+    try {
+      await signOut()
+      // Hub listener di atas akan menangkap event 'signedOut'
+      // dan otomatis mengosongkan state user.
+    } catch (error) {
+      console.error("Error signing out:", error)
     }
-    if (accessT) {
-      localStorage.setItem("accessToken", accessT);
-      localStorage.setItem("access_token", accessT);
-    }
-    if (refreshT) {
-      localStorage.setItem("refreshToken", refreshT);
-      localStorage.setItem("refresh_token", refreshT);
-    }
-
-    const parsed = parseIdToken(idT ?? null);
-    if (parsed) setUser(parsed);
-  };
-
-  const logout = () => {
-    localStorage.removeItem("idToken");
-    localStorage.removeItem("id_token");
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("refresh_token");
-    setUser(null);
-  };
+  }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, loginLocal, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, logout }}>
       {children}
     </AuthContext.Provider>
-  );
+  )
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-  return ctx;
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider")
+  return ctx
 }
