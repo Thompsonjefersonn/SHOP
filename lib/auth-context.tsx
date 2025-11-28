@@ -3,8 +3,14 @@
 import React, { createContext, useContext, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
-// Import Amplify
-import { getCurrentUser, signOut, fetchAuthSession } from "aws-amplify/auth"
+import { 
+  getCurrentUser, 
+  signOut, 
+  fetchAuthSession, 
+  signUp, 
+  confirmSignUp, 
+  type SignUpOutput 
+} from "aws-amplify/auth"
 import { Hub } from "aws-amplify/utils"
 
 export interface User {
@@ -18,7 +24,12 @@ interface AuthContextType {
   user: User | null
   isLoading: boolean
   logout: () => Promise<void>
-  // loginLocal DIBUANG karena tidak diperlukan lagi
+  
+  // PERBAIKAN 1: Gunakan 'string' (kecil), bukan 'String'
+  register: (username: string, email: string, pass: string, name: string, phoneNumber: string) => Promise<SignUpOutput>
+  
+  // PERBAIKAN 2: Ubah nama parameter jadi 'username' biar tidak bingung
+  confirmRegister: (username: string, code: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -28,17 +39,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const router = useRouter()
 
-  // Fungsi untuk membaca user dari Amplify Session
   const checkUser = async () => {
     try {
-      // 1. Cek apakah ada user login
       const currentUser = await getCurrentUser()
-      
-      // 2. Ambil session untuk membaca Group/Role (Admin vs Customer)
       const session = await fetchAuthSession()
       const idTokenPayload = session.tokens?.idToken?.payload
       
-      // Ambil groups dari payload (array string)
       const groups = (idTokenPayload?.["cognito:groups"] as string[]) || []
       const role = groups.includes("admin") ? "admin" : "customer"
       const email = idTokenPayload?.email as string
@@ -58,42 +64,73 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    // A. Cek saat pertama kali load
     checkUser()
 
-    // B. Pasang "Telinga" (Hub Listener)
-    // Ini akan otomatis jalan saat kamu panggil signIn() di halaman login
     const listener = Hub.listen("auth", (data) => {
       const { payload } = data
       
       if (payload.event === "signedIn") {
         console.log("AuthHub: User Logged In detected!")
-        checkUser() // Update state user
+        checkUser() 
       }
       
       if (payload.event === "signedOut") {
         console.log("AuthHub: User Logged Out detected!")
         setUser(null)
-        router.push("/") // Redirect ke home
+        router.push("/") 
       }
     })
 
-    // Bersihkan listener saat unmount
     return () => listener()
   }, [router])
 
   const logout = async () => {
     try {
       await signOut()
-      // Hub listener di atas akan menangkap event 'signedOut'
-      // dan otomatis mengosongkan state user.
     } catch (error) {
       console.error("Error signing out:", error)
     }
   }
 
+  // --- FUNGSI REGISTER ---
+  // Perhatikan tipe data 'string' (kecil)
+  const register = async (username: string, email: string, pass: string, name: string, phoneNumber: string) => {
+    
+    const current_timestamp = Math.floor(Date.now() / 1000)
+    const result = await signUp({
+      username: username, // Username unik (contoh: user123)
+      password: pass,
+      options: {
+        userAttributes: {
+          email: email,
+          name: name,
+          phone_number: phoneNumber ,
+          "updated_at" : current_timestamp.toString()
+        },
+      },
+    })
+    
+    return result
+  }
+
+  // --- FUNGSI CONFIRM OTP ---
+  const confirmRegister = async (username: string, code: string) => {
+    // Di sini kita kirim 'username' (misal: user123), BUKAN email.
+    // Karena Cognito melacak user pending berdasarkan username yg didaftarkan tadi.
+    await confirmSignUp({
+      username: username, 
+      confirmationCode: code,
+    })
+  }
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, logout }}>
+    <AuthContext.Provider value={{ 
+      user, 
+      isLoading, 
+      logout,
+      register,      
+      confirmRegister 
+    }}>
       {children}
     </AuthContext.Provider>
   )
