@@ -10,14 +10,13 @@ export default function NewProductPage() {
   const router = useRouter()
 
   useEffect(() => {
-    if (!user || user.role !== "admin") {
+    if (user && user.role !== "admin") {
       router.push("/")
     }
   }, [user, router])
 
-  if (!user || user.role !== "admin") {
-    return null
-  }
+  if (!user || user.role !== "admin") return null
 
+  // Render Form tanpa data awal (Mode Add)
   return <ProductForm />
 }
