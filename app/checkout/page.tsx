@@ -423,7 +423,7 @@ export default function CheckoutPage() {
               <p className="text-neutral-600">
                 Thank you for your purchase. Youll receive an email confirmation shortly.
               </p>
-              <Link href="/orders">
+              <Link href="/tracking">
                 <Button>View Your Orders</Button>
               </Link>
             </div>

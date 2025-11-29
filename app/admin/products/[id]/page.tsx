@@ -1,37 +1,75 @@
 "use client"
 
 import { useAuth } from "@/lib/auth-context"
-import { useRouter, useParams } from "next/navigation"
-import { useEffect } from "react"
-import { useProducts } from "@/lib/product-context"
-import ProductForm from "@/components/product-form"
+import { useRouter } from "next/navigation"
+import { useEffect, useState, use } from "react"
+import { Loader2 } from "lucide-react"
+import ProductForm, { Product } from "@/components/product-form"
 
-export default function EditProductPage() {
+// Next.js 15 params unwrap
+export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params)
   const { user } = useAuth()
   const router = useRouter()
-  const params = useParams()
-  const { getProductById } = useProducts()
+  
+  const [product, setProduct] = useState<Product | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL
 
-  const productId = params.id as string
-  const product = getProductById(productId)
-
+  // 1. Fetch data produk saat halaman dibuka
   useEffect(() => {
-    if (!user || user.role !== "admin") {
+ const fetchProduct = async () => {
+      if (!baseUrl) return
+      try {
+        console.log("Fetching ID:", id) // 1. Cek ID yang direquest
+
+        // Pastikan endpointnya benar (/products/ atau /product?id=)
+        const res = await fetch(`${baseUrl}/products/${id}`) 
+        // ATAU const res = await fetch(`${baseUrl}/product?id=${id}`)
+        
+        console.log("Status Response:", res.status) // 2. Cek status (200, 404, 403?)
+
+        if (res.ok) {
+          const data = await res.json()
+          console.log("DATA DARI SERVER:", data) // 3. Cek isi data mentah
+
+          // Logika pengecekan data kosong
+          if (!data || Object.keys(data).length === 0) {
+             console.error("Data kosong!")
+          } else {
+             // Perbaikan Potensial:
+             // Jika data server terbungkus (misal: data.product), sesuaikan disini
+             // Contoh: setProduct(data.product) 
+             setProduct(data) 
+          }
+        } else {
+          console.error("Failed to fetch product")
+        }
+      } catch (error) {
+        console.error("Error connecting server", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    if (user && user.role === "admin") {
+      fetchProduct()
+    } else if (user && user.role !== "admin") {
       router.push("/")
     }
-  }, [user, router])
+  }, [id, user, router, baseUrl])
 
-  if (!user || user.role !== "admin") {
-    return null
-  }
-
-  if (!product) {
+  if (isLoading) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-12">
-        <p className="text-neutral-600">Product not found</p>
+      <div className="flex h-screen items-center justify-center">
+        <Loader2 className="animate-spin w-10 h-10 text-primary" />
       </div>
     )
   }
 
-  return <ProductForm product={product} isEdit={true} />
+  if (!product) return null
+
+  // Render Form dengan mode isEdit=true
+  return <ProductForm initialData={product} isEdit={true} />
 }
