@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ArrowLeft, Loader2, Save } from "lucide-react"
+import { ArrowLeft, Loader2, Save, Upload } from "lucide-react"
 import Link from "next/link"
 
 // Sesuaikan interface dengan DynamoDB
@@ -17,6 +17,7 @@ export interface Product {
   stock: number
   rating: number
   imageUrl?: string
+  imageKey?: string
 }
 
 interface ProductFormProps {
@@ -24,34 +25,74 @@ interface ProductFormProps {
   isEdit?: boolean
 }
 
+// helper kecil: selalu return Record<string,string>
+function getAuthHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {}
+  try {
+    const token = localStorage.getItem("token")
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  } catch {
+    return {}
+  }
+}
+
+// upload helper: XMLHttpRequest untuk progress
+function uploadToS3(presignUrl: string, file: File, onProgress?: (p: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open("PUT", presignUrl)
+    xhr.setRequestHeader("Content-Type", file.type)
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100))
+      }
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve()
+      else reject(new Error("Upload failed: " + xhr.status))
+    }
+    xhr.onerror = () => reject(new Error("Network error"))
+    xhr.send(file)
+  })
+}
+
 export default function ProductForm({ initialData, isEdit = false }: ProductFormProps) {
   const router = useRouter()
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || ""
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL
+
+  // file + preview + progress + imageKey
+  const [file, setFile] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [uploadProgress, setUploadProgress] = useState<number>(0)
+  const [imageKey, setImageKey] = useState<string | undefined>(initialData?.imageKey)
 
   // State form inisialisasi dengan data lama jika ada
   const [formData, setFormData] = useState({
     name: initialData?.name || "",
     description: initialData?.description || "",
-    price: initialData?.price || "",
+    price: initialData?.price ?? "",
     category: initialData?.category || "Electronics",
-    stock: initialData?.stock || "",
-    rating: initialData?.rating || "",
+    stock: initialData?.stock ?? "",
+    rating: initialData?.rating ?? "",
     imageUrl: initialData?.imageUrl || "",
   })
 
-  // Update form jika initialData berubah (penting saat fetch selesai)
   useEffect(() => {
     if (initialData) {
       setFormData({
         name: initialData.name || "",
         description: initialData.description || "",
-        price: initialData.price || "",
+        price: initialData.price ?? "",
         category: initialData.category || "Electronics",
-        stock: initialData.stock || "",
-        rating: initialData.rating || "",
+        stock: initialData.stock ?? "",
+        rating: initialData.rating ?? "",
         imageUrl: initialData.imageUrl || "",
       })
+      setImageKey(initialData.imageKey)
+      if (initialData.imageUrl) setPreviewUrl(initialData.imageUrl)
     }
   }, [initialData])
 
@@ -60,52 +101,103 @@ export default function ProductForm({ initialData, isEdit = false }: ProductForm
     setFormData((prev) => ({ ...prev, [name]: value }))
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null
+    setFile(f)
+    setUploadProgress(0)
+    if (f) {
+      setPreviewUrl(URL.createObjectURL(f))
+    } else {
+      setPreviewUrl(initialData?.imageUrl || null)
+    }
+  }
+
+  // minta presign ke backend
+  async function requestPresign(filename: string, contentType: string) {
+    const res = await fetch(`${baseUrl}/presign`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify({ filename, contentType })
+    })
+    if (!res.ok) throw new Error("Presign request failed")
+    return res.json() as Promise<{ url: string; key: string }>
+  }
+
+const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!baseUrl) return alert("API URL Missing")
-    
     setIsSubmitting(true)
 
     try {
-      // Siapkan payload (convert angka)
-      const payload = {
-        ...formData,
-        price: Number(formData.price),
-        stock: Number(formData.stock),
-        rating: Number(formData.rating),
+      // 1. Validasi angka (tetap sama)
+      const priceNum = Number(formData.price)
+      const stockNum = Number(formData.stock)
+      const ratingNum = Number(formData.rating)
+      
+      if (Number.isNaN(priceNum)) throw new Error("Price harus angka")
+      // ... validasi lain ...
+
+      // 2. Siapkan variabel untuk Key yang akan dikirim
+      // Default-nya ambil dari state (jika tidak ada upload baru)
+      let finalKey = imageKey; 
+
+      // 3. Logic Upload
+      if (file) {
+        const presign = await requestPresign(file.name, file.type)
+        await uploadToS3(presign.url, file, (p) => setUploadProgress(p))
+        
+        // Update variable LOKAL agar bisa dipakai langsung di bawah
+        finalKey = presign.key 
+        
+        // Update state agar UI ikut berubah (untuk render berikutnya)
+        setImageKey(presign.key) 
       }
 
-      let res
+      // 4. Build Payload menggunakan VARIABLE LOKAL (finalKey)
+      const payload: any = {
+        ...formData,
+        price: priceNum,
+        stock: Number.isNaN(stockNum) ? 0 : stockNum,
+        rating: Number.isNaN(ratingNum) ? 0 : ratingNum,
+        imageKey: finalKey || "", // <--- PAKAI finalKey, JANGAN imageKey state
+      }
+
+      // Opsional: set imageUrl jika Anda ingin menyimpan URL publik juga
+      // if (finalKey) payload.imageUrl = `https://BUCKET.s3.amazonaws.com/${finalKey}`
+
+      console.log("Sending payload:", payload); // Debugging: cek di console browser
+
+      const commonHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...getAuthHeaders()
+      }
+
+      // 5. Kirim ke Backend (tetap sama)
+      let res: Response
       if (isEdit && initialData?.id) {
-        // === MODE EDIT (PUT) ===
-        // Kirim ID di dalam body agar Lambda tahu mana yang diupdate
         res = await fetch(`${baseUrl}/products`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: initialData.id, 
-            ...payload
-          }),
+          headers: commonHeaders,
+          body: JSON.stringify({ id: initialData.id, ...payload })
         })
       } else {
-        // === MODE ADD (POST) ===
         res = await fetch(`${baseUrl}/products`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          headers: commonHeaders,
+          body: JSON.stringify(payload)
         })
       }
 
       if (res.ok) {
         router.push("/admin/products")
-        router.refresh() // Refresh halaman admin agar data baru muncul
+        router.refresh()
       } else {
-        const errorData = await res.json()
-        alert(`Gagal menyimpan: ${errorData.message || "Unknown Error"}`)
+        const err = await res.json().catch(() => ({ message: "Unknown error" }))
+        alert(`Gagal menyimpan: ${err.message || "Unknown error"}`)
       }
-    } catch (error) {
-      console.error(error)
-      alert("Terjadi kesalahan koneksi")
+    } catch (err: any) {
+      console.error(err)
+      alert(err.message || "Terjadi kesalahan")
     } finally {
       setIsSubmitting(false)
     }
@@ -145,11 +237,11 @@ export default function ProductForm({ initialData, isEdit = false }: ProductForm
             <div className="grid grid-cols-2 gap-4">
                 <div>
                     <label className="block text-sm font-medium mb-1">Price ($)</label>
-                    <Input type="number" name="price" value={formData.price} onChange={handleChange} required step="0.01" />
+                    <Input type="number" name="price" value={formData.price as any} onChange={handleChange} required step="0.01" />
                 </div>
                 <div>
                     <label className="block text-sm font-medium mb-1">Stock</label>
-                    <Input type="number" name="stock" value={formData.stock} onChange={handleChange} required />
+                    <Input type="number" name="stock" value={formData.stock as any} onChange={handleChange} required />
                 </div>
             </div>
 
@@ -170,13 +262,34 @@ export default function ProductForm({ initialData, isEdit = false }: ProductForm
                 </div>
                 <div>
                     <label className="block text-sm font-medium mb-1">Rating (0-5)</label>
-                    <Input type="number" name="rating" value={formData.rating} onChange={handleChange} step="0.1" max="5" />
+                    <Input type="number" name="rating" value={formData.rating as any} onChange={handleChange} step="0.1" max="5" />
                 </div>
             </div>
 
             <div>
-                <label className="block text-sm font-medium mb-1">Image URL</label>
-                <Input name="imageUrl" value={formData.imageUrl} onChange={handleChange} placeholder="https://..." />
+                <label className="block text-sm font-medium mb-1">Image</label>
+                <div className="flex items-center gap-3">
+                  <input type="file" accept="image/*" onChange={handleFileChange} />
+                  <div className="flex items-center gap-2 text-sm text-neutral-600">
+                    <Upload className="w-4 h-4" />
+                    <span>{file ? file.name : (imageKey ? "Using existing image" : "No image selected")}</span>
+                  </div>
+                </div>
+
+                {previewUrl && (
+                  <div className="mt-3">
+                    <img src={previewUrl} alt="preview" className="max-h-40 rounded-md border" />
+                  </div>
+                )}
+
+                {uploadProgress > 0 && uploadProgress < 100 && (
+                  <div className="mt-2">
+                    <div className="text-sm">Uploading: {uploadProgress}%</div>
+                    <div className="w-full bg-gray-200 rounded h-2 mt-1">
+                      <div style={{ width: `${uploadProgress}%` }} className="h-2 bg-primary rounded" />
+                    </div>
+                  </div>
+                )}
             </div>
         </div>
 
