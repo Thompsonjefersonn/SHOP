@@ -8,6 +8,7 @@ export interface Product {
   stock: number
   rating: number
   reviews: number
+  imageKey?: string
 }
 
 // simpan base URL API Gateway kamu

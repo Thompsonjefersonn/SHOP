@@ -1,10 +1,10 @@
 "use client"
 
-import React, { useEffect, useState } from "react"
+import React, { useState } from "react"
 import { useCart } from "@/lib/cart-context"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
-import { Star, ShoppingCart } from "lucide-react"
+import { Star, ShoppingCart, ImageOff } from "lucide-react" // Tambah icon ImageOff
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import ProductReviews from "@/components/product-reviews"
@@ -15,171 +15,155 @@ type Product = {
   name: string
   description: string
   price: number
-  image: string
+  image: string // Sudah pasti URL lengkap (dari server)
   category: string
   stock: number
   rating: number
   reviews: number
-  currency?: string
 }
 
 export default function ProductDetailClient({ product }: { product: Product }) {
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
+  const [imgError, setImgError] = useState(false)
+  
   const { addToCart } = useCart()
   const { user } = useAuth()
   const router = useRouter()
 
-  const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [imgError, setImgError] = useState(false)
-
-  useEffect(() => {
-    let mounted = true
-
-    const getImageUrl = (img?: string) => {
-      if (!img) return "/placeholder.png"
-      try {
-        const u = new URL(img)
-        return u.toString()
-      } catch {
-        // bukan absolute URL -> anggap key di bucket
-        return `https://shopco-product-images.s3.us-east-1.amazonaws.com/${encodeURIComponent(img)}`
-      }
-    }
-
-    const loadImage = async () => {
-      if (!product?.image) {
-        if (mounted) setImageSrc("/placeholder.png")
-        return
-      }
-
-      // kalau product.image sudah absolute URL -> pakai langsung
-      try {
-        new URL(product.image)
-        if (mounted) setImageSrc(product.image)
-        return
-      } catch {
-        // bukan absolute -> default ke S3 public url dulu
-      }
-
-      // Jika kamu pakai presigned URL (S3 private), uncomment bagian fetch presigned URL.
-      // Fallback: langsung pakai S3 public URL via getImageUrl
-      try {
-        // contoh: fetch presigned url dari API route (app/api/s3-url)
-        // const res = await fetch(`/api/s3-url?key=${encodeURIComponent(product.image)}`)
-        // if (res.ok) {
-        //   const json = await res.json()
-        //   if (mounted) setImageSrc(json.url ?? getImageUrl(product.image))
-        //   return
-        // }
-        // kalau tidak menggunakan presigned atau request gagal -> gunakan public URL
-        if (mounted) setImageSrc(getImageUrl(product.image))
-      } catch (err) {
-        console.error("Error getting image url:", err)
-        if (mounted) setImageSrc(getImageUrl(product.image))
-      }
-    }
-
-    loadImage()
-    return () => { mounted = false }
-  }, [product?.image])
-
   const handleAddToCart = (e?: React.MouseEvent) => {
     if (e) e.preventDefault()
     if (!user) { router.push("/login"); return }
+    
     addToCart(product.id, quantity, product.price, product.name)
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
   }
 
-  const formatPrice = (p?: number, currency?: string) => {
-    if (p == null) return "-"
-    try {
-      const cur = currency || "IDR"
-      return new Intl.NumberFormat("id-ID", { style: "currency", currency: cur }).format(p)
-    } catch {
-      return p.toString()
-    }
+  // FORMATTER: Ubah ke Dollar (USD)
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2
+    }).format(amount)
   }
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-12">
-      <Link href="/products" className="text-primary hover:underline mb-8 block">← Back to Products</Link>
+      <Link href="/products" className="text-primary hover:underline mb-8 inline-block">
+        ← Back to Products
+      </Link>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-        <div className="bg-neutral-100 rounded-lg h-96 flex items-center justify-center overflow-hidden relative">
-          {!imgError && imageSrc ? (
+        {/* IMAGE SECTION */}
+        <div className="bg-neutral-50 rounded-lg h-96 flex items-center justify-center overflow-hidden relative border border-neutral-200">
+          {!imgError ? (
             <Image
-              src={imageSrc}
+              src={product.image}
               alt={product.name}
               fill
-              style={{ objectFit: "cover" }}
-              className="transition-transform duration-300"
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              priority // Biar loading cepet karena ini gambar utama
+              style={{ objectFit: "contain" }} // 'contain' biar gambar gak kepotong
+              className="p-4"
+              sizes="(max-width: 768px) 100vw, 50vw"
               onError={() => setImgError(true)}
             />
           ) : (
-            <Image
-              src="/placeholder.png"
-              alt="placeholder"
-              fill
-              style={{ objectFit: "cover" }}
-            />
+            <div className="flex flex-col items-center text-neutral-400">
+                <ImageOff className="w-12 h-12 mb-2"/>
+                <span>Image not available</span>
+            </div>
           )}
         </div>
 
+        {/* INFO SECTION */}
         <div className="space-y-6">
           <div>
-            <p className="text-sm text-primary font-semibold mb-2">{product.category}</p>
-            <h1 className="text-4xl font-bold mb-4">{product.name}</h1>
-            <p className="text-neutral-600 text-lg">{product.description}</p>
+            <p className="text-sm text-primary font-semibold mb-2 uppercase tracking-wide">{product.category}</p>
+            <h1 className="text-4xl font-bold mb-4 text-gray-900">{product.name}</h1>
+            <p className="text-neutral-600 text-lg leading-relaxed">{product.description}</p>
           </div>
 
+          {/* Rating */}
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1">
               {Array.from({ length: 5 }).map((_, i) => (
-                <Star key={i} className="w-4 h-4" fill={i < Math.floor(product.rating) ? "currentColor" : "none"} />
+                <Star 
+                    key={i} 
+                    className="w-5 h-5" 
+                    fill={i < Math.floor(product.rating) ? "#fbbf24" : "none"} 
+                    stroke={i < Math.floor(product.rating) ? "#fbbf24" : "#9ca3af"}
+                />
               ))}
             </div>
-            <span className="text-sm text-neutral-600">{product.rating} ({product.reviews} reviews)</span>
+            <span className="text-sm text-neutral-600 font-medium">
+                {product.rating} ({product.reviews} reviews)
+            </span>
           </div>
 
-          <div className="text-3xl font-bold text-primary">{formatPrice(product.price, product.currency)}</div>
+          {/* Price (USD) */}
+          <div className="text-3xl font-bold text-primary">
+            {formatCurrency(product.price)}
+          </div>
 
+          {/* Stock Status */}
           <div className="flex items-center gap-2">
-            <div className={`w-2 h-2 rounded-full ${product.stock > 10 ? "bg-green-500" : "bg-yellow-500"}`} />
-            <span className="text-sm">{product.stock > 10 ? "In Stock" : `Only ${product.stock} left`}</span>
+            <div className={`w-3 h-3 rounded-full ${product.stock > 10 ? "bg-green-500" : product.stock > 0 ? "bg-yellow-500" : "bg-red-500"}`} />
+            <span className="text-sm font-medium">
+                {product.stock > 10 
+                    ? "In Stock" 
+                    : product.stock > 0 
+                    ? `Low Stock: Only ${product.stock} left` 
+                    : "Out of Stock"}
+            </span>
           </div>
 
-          <div className="space-y-4">
-            <label className="block text-sm font-semibold">Quantity</label>
-            <div className="flex items-center gap-4">
-              <button onClick={() => setQuantity(Math.max(1, quantity - 1))} className="border border-border rounded px-3 py-2 hover:bg-neutral-50">−</button>
-              <span className="w-8 text-center font-semibold">{quantity}</span>
-              <button onClick={() => setQuantity(Math.min(product.stock, quantity + 1))} className="border border-border rounded px-3 py-2 hover:bg-neutral-50">+</button>
+          {/* Quantity Selector */}
+          {product.stock > 0 && (
+            <div className="space-y-3">
+                <label className="block text-sm font-semibold text-gray-700">Quantity</label>
+                <div className="flex items-center gap-4">
+                <button 
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))} 
+                    className="w-10 h-10 border border-gray-300 rounded flex items-center justify-center hover:bg-gray-100 font-bold"
+                >
+                    −
+                </button>
+                <span className="w-8 text-center font-semibold text-lg">{quantity}</span>
+                <button 
+                    onClick={() => setQuantity(Math.min(product.stock, quantity + 1))} 
+                    className="w-10 h-10 border border-gray-300 rounded flex items-center justify-center hover:bg-gray-100 font-bold"
+                >
+                    +
+                </button>
+                </div>
             </div>
-          </div>
+          )}
 
-          <Button onClick={handleAddToCart} size="lg" className="w-full gap-2" disabled={product.stock === 0}>
+          {/* Add To Cart Button */}
+          <Button 
+            onClick={handleAddToCart} 
+            size="lg" 
+            className="w-full gap-2 text-lg h-12" 
+            disabled={product.stock === 0}
+          >
             <ShoppingCart className="w-5 h-5" />
-            {added ? "Added to Cart!" : "Add to Cart"}
+            {added ? "Added to Cart!" : product.stock === 0 ? "Out of Stock" : "Add to Cart"}
           </Button>
 
-          {product.stock === 0 && <p className="text-red-500 text-sm">This product is currently out of stock</p>}
-
-          <div className="border-t border-border pt-6 space-y-4">
-            <h3 className="font-semibold">Product Details</h3>
+          {/* Additional Info */}
+          <div className="border-t border-gray-200 pt-6 space-y-3">
             <ul className="space-y-2 text-sm text-neutral-600">
-              <li>Free shipping on orders over $50</li>
-              <li>30-day money-back guarantee</li>
-              <li>1-year manufacturer warranty</li>
-              <li>Secure SSL encrypted checkout</li>
+              <li className="flex items-center gap-2">✓ Free shipping on orders over $50</li>
+              <li className="flex items-center gap-2">✓ 30-day money-back guarantee</li>
+              <li className="flex items-center gap-2">✓ Secure SSL encrypted checkout</li>
             </ul>
           </div>
         </div>
       </div>
 
-      <div className="mt-12 pt-12 border-t border-border">
+      <div className="mt-16 pt-12 border-t border-gray-200">
         <ProductReviews productId={product.id} />
       </div>
     </div>
