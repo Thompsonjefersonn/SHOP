@@ -54,7 +54,8 @@ export default function TrackingPage() {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-12">
+    <div className="bg-gradient-to-t from-gray-50 to-blue-100">
+      <div className="max-w-7xl mx-auto px-4 py-12 ">
       <div className="mb-8 flex justify-between items-end">
         <div>
             <h1 className="text-4xl font-bold mb-2">Track Your Orders</h1>
@@ -109,5 +110,7 @@ export default function TrackingPage() {
         </div>
       )}
     </div>
+    </div>
+    
   )
 }

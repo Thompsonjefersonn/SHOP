@@ -139,353 +139,356 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-12">
-      <h1 className="text-4xl font-bold mb-8">Checkout</h1>
+    <div className="bg-gradient-to-t from-gray-50 to-blue-100">
+      <div className="max-w-7xl mx-auto px-4 py-12 ">
+            <h1 className="text-4xl font-bold mb-8">Checkout</h1>
 
-      {/* Progress Steps */}
-      <div className="flex gap-2 mb-12">
-        {(["shipping", "payment", "review", "confirmation"] as CheckoutStep[]).map((step, idx, arr) => (
-          <div key={step} className="flex items-center flex-1">
-            <div
-              className={`flex items-center justify-center w-8 h-8 rounded-full font-semibold ${
-                currentStep === step
-                  ? "bg-primary text-white"
-                  : arr.indexOf(step) < arr.indexOf(currentStep)
-                    ? "bg-green-500 text-white"
-                    : "bg-neutral-200 text-neutral-600"
-              }`}
-            >
-              {arr.indexOf(step) < arr.indexOf(currentStep) ? "✓" : idx + 1}
+            {/* Progress Steps */}
+            <div className="flex flex-wrap gap-2 mb-8 sm:mb-12">
+              {(["shipping", "payment", "review", "confirmation"] as CheckoutStep[]).map((step, idx, arr) => (
+                <div key={step} className="flex items-center flex-1">
+                  <div
+                    className={`flex items-center justify-center w-8 h-8 rounded-full font-semibold ${
+                      currentStep === step
+                        ? "bg-primary text-white"
+                        : arr.indexOf(step) < arr.indexOf(currentStep)
+                          ? "bg-green-500 text-white"
+                          : "bg-neutral-200 text-neutral-600"
+                    }`}
+                  >
+                    {arr.indexOf(step) < arr.indexOf(currentStep) ? "✓" : idx + 1}
+                  </div>
+                  <span className="text-sm font-medium ml-2 capitalize">{step}</span>
+                  {idx < arr.length - 1 && <ChevronRight className="w-4 h-4 mx-2 text-neutral-400" />}
+                </div>
+              ))}
             </div>
-            <span className="text-sm font-medium ml-2 capitalize">{step}</span>
-            {idx < arr.length - 1 && <ChevronRight className="w-4 h-4 mx-2 text-neutral-400" />}
-          </div>
-        ))}
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Main Content */}
-        <div className="lg:col-span-2">
-          {currentStep === "shipping" && (
-            <form onSubmit={handleShippingSubmit} className="bg-white rounded-lg border border-border p-6 space-y-6">
-              <h2 className="text-2xl font-bold">Shipping Information</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+              {/* Main Content */}
+              <div className="lg:col-span-2">
+                {currentStep === "shipping" && (
+                  <form onSubmit={handleShippingSubmit} className="bg-white rounded-lg border border-border p-6 space-y-6">
+                    <h2 className="text-2xl font-bold">Shipping Information</h2>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium mb-2">Full Name</label>
-                  <input
-                    type="text"
-                    value={shippingForm.fullName}
-                    onChange={(e) => setShippingForm({ ...shippingForm, fullName: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium mb-2">Email</label>
-                  <input
-                    type="email"
-                    value={shippingForm.email}
-                    onChange={(e) => setShippingForm({ ...shippingForm, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium mb-2">Address</label>
-                  <input
-                    type="text"
-                    value={shippingForm.address}
-                    onChange={(e) => setShippingForm({ ...shippingForm, address: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2">City</label>
-                  <input
-                    type="text"
-                    value={shippingForm.city}
-                    onChange={(e) => setShippingForm({ ...shippingForm, city: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2">State</label>
-                  <input
-                    type="text"
-                    value={shippingForm.state}
-                    onChange={(e) => setShippingForm({ ...shippingForm, state: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2">Zip Code</label>
-                  <input
-                    type="text"
-                    value={shippingForm.zipCode}
-                    onChange={(e) => setShippingForm({ ...shippingForm, zipCode: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2">Country</label>
-                  <input
-                    type="text"
-                    value={shippingForm.country}
-                    onChange={(e) => setShippingForm({ ...shippingForm, country: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              {/* Shipping Method */}
-              <div className="border-t border-border pt-6">
-                <h3 className="font-semibold mb-4">Shipping Method</h3>
-                <div className="space-y-3">
-                  {[
-                    { value: "standard", label: "Standard (5-7 days)", cost: "$9.99" },
-                    { value: "express", label: "Express (2-3 days)", cost: "$19.99" },
-                    { value: "overnight", label: "Overnight", cost: "$39.99" },
-                  ].map(({ value, label, cost }) => (
-                    <label
-                      key={value}
-                      className="flex items-center p-3 border border-border rounded-lg cursor-pointer hover:bg-neutral-50"
-                    >
-                      <input
-                        type="radio"
-                        name="shipping"
-                        value={value}
-                        checked={shippingMethod === value}
-                        onChange={(e) => setShippingMethod(e.target.value as typeof shippingMethod)}
-                        className="mr-3"
-                      />
-                      <div className="flex-1">
-                        <span className="font-medium">{label}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="col-span-2">
+                        <label className="block text-sm font-medium mb-2">Full Name</label>
+                        <input
+                          type="text"
+                          value={shippingForm.fullName}
+                          onChange={(e) => setShippingForm({ ...shippingForm, fullName: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
                       </div>
-                      {subtotal > 50 && value === "standard" ? (
-                        <span className="text-green-600 font-semibold">FREE</span>
-                      ) : (
-                        <span className="text-neutral-600">{cost}</span>
-                      )}
-                    </label>
-                  ))}
-                </div>
-              </div>
 
-              <Button type="submit" size="lg" className="w-full">
-                Continue to Payment
-              </Button>
-            </form>
-          )}
+                      <div className="col-span-2">
+                        <label className="block text-sm font-medium mb-2">Email</label>
+                        <input
+                          type="email"
+                          value={shippingForm.email}
+                          onChange={(e) => setShippingForm({ ...shippingForm, email: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
+                      </div>
 
-          {currentStep === "payment" && (
-            <form onSubmit={handlePaymentSubmit} className="bg-white rounded-lg border border-border p-6 space-y-6">
-              <h2 className="text-2xl font-bold">Payment Method</h2>
+                      <div className="col-span-2">
+                        <label className="block text-sm font-medium mb-2">Address</label>
+                        <input
+                          type="text"
+                          value={shippingForm.address}
+                          onChange={(e) => setShippingForm({ ...shippingForm, address: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
+                      </div>
 
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2">Cardholder Name</label>
-                  <input
-                    type="text"
-                    value={paymentForm.cardName}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, cardName: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-2">City</label>
+                        <input
+                          type="text"
+                          value={shippingForm.city}
+                          onChange={(e) => setShippingForm({ ...shippingForm, city: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
+                      </div>
 
-                <div>
-                  <label className="block text-sm font-medium mb-2">Card Number</label>
-                  <input
-                    type="text"
-                    placeholder="1234 5678 9012 3456"
-                    value={paymentForm.cardNumber}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, cardNumber: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-2">State</label>
+                        <input
+                          type="text"
+                          value={shippingForm.state}
+                          onChange={(e) => setShippingForm({ ...shippingForm, state: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
+                      </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Expiry Date</label>
-                    <input
-                      type="text"
-                      placeholder="MM/YY"
-                      value={paymentForm.expiry}
-                      onChange={(e) => setPaymentForm({ ...paymentForm, expiry: e.target.value })}
-                      className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                      required
-                    />
-                  </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-2">Zip Code</label>
+                        <input
+                          type="text"
+                          value={shippingForm.zipCode}
+                          onChange={(e) => setShippingForm({ ...shippingForm, zipCode: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
+                      </div>
 
-                  <div>
-                    <label className="block text-sm font-medium mb-2">CVV</label>
-                    <input
-                      type="text"
-                      placeholder="123"
-                      value={paymentForm.cvv}
-                      onChange={(e) => setPaymentForm({ ...paymentForm, cvv: e.target.value })}
-                      className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1 bg-transparent"
-                  onClick={() => setCurrentStep("shipping")}
-                  disabled={isSubmitting}
-                >
-                  Back
-                </Button>
-                <Button type="submit" className="flex-1" disabled={isSubmitting}>
-                  Review Order
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {currentStep === "review" && (
-            <div className="bg-white rounded-lg border border-border p-6 space-y-6">
-              <h2 className="text-2xl font-bold">Review Your Order</h2>
-
-              {/* Order Items */}
-              <div className="border-t border-border pt-4">
-                <h3 className="font-semibold mb-4">Items</h3>
-                <div className="space-y-2">
-                  {items.map((item) => (
-                    <div key={item.productId} className="flex justify-between text-sm">
-                      <span>
-                        {item.name} x {item.quantity}
-                      </span>
-                      <span>${(item.price * item.quantity).toFixed(2)}</span>
+                      <div>
+                        <label className="block text-sm font-medium mb-2">Country</label>
+                        <input
+                          type="text"
+                          value={shippingForm.country}
+                          onChange={(e) => setShippingForm({ ...shippingForm, country: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                        />
+                      </div>
                     </div>
-                  ))}
-                </div>
+
+                    {/* Shipping Method */}
+                    <div className="border-t border-border pt-6">
+                      <h3 className="font-semibold mb-4">Shipping Method</h3>
+                      <div className="space-y-3">
+                        {[
+                          { value: "standard", label: "Standard (5-7 days)", cost: "$9.99" },
+                          { value: "express", label: "Express (2-3 days)", cost: "$19.99" },
+                          { value: "overnight", label: "Overnight", cost: "$39.99" },
+                        ].map(({ value, label, cost }) => (
+                          <label
+                            key={value}
+                            className="flex items-center p-3 border border-border rounded-lg cursor-pointer hover:bg-neutral-50"
+                          >
+                            <input
+                              type="radio"
+                              name="shipping"
+                              value={value}
+                              checked={shippingMethod === value}
+                              onChange={(e) => setShippingMethod(e.target.value as typeof shippingMethod)}
+                              className="mr-3"
+                            />
+                            <div className="flex-1">
+                              <span className="font-medium">{label}</span>
+                            </div>
+                            {subtotal > 50 && value === "standard" ? (
+                              <span className="text-green-600 font-semibold">FREE</span>
+                            ) : (
+                              <span className="text-neutral-600">{cost}</span>
+                            )}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <Button type="submit" size="lg" className="w-full">
+                      Continue to Payment
+                    </Button>
+                  </form>
+                )}
+
+                {currentStep === "payment" && (
+                  <form onSubmit={handlePaymentSubmit} className="bg-white rounded-lg border border-border p-6 space-y-6">
+                    <h2 className="text-2xl font-bold">Payment Method</h2>
+
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-medium mb-2">Cardholder Name</label>
+                        <input
+                          type="text"
+                          value={paymentForm.cardName}
+                          onChange={(e) => setPaymentForm({ ...paymentForm, cardName: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium mb-2">Card Number</label>
+                        <input
+                          type="text"
+                          placeholder="1234 5678 9012 3456"
+                          value={paymentForm.cardNumber}
+                          onChange={(e) => setPaymentForm({ ...paymentForm, cardNumber: e.target.value })}
+                          className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          required
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium mb-2">Expiry Date</label>
+                          <input
+                            type="text"
+                            placeholder="MM/YY"
+                            value={paymentForm.expiry}
+                            onChange={(e) => setPaymentForm({ ...paymentForm, expiry: e.target.value })}
+                            className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium mb-2">CVV</label>
+                          <input
+                            type="text"
+                            placeholder="123"
+                            value={paymentForm.cvv}
+                            onChange={(e) => setPaymentForm({ ...paymentForm, cvv: e.target.value })}
+                            className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="flex-1 bg-transparent"
+                        onClick={() => setCurrentStep("shipping")}
+                        disabled={isSubmitting}
+                      >
+                        Back
+                      </Button>
+                      <Button type="submit" className="w-full sm:flex-1" disabled={isSubmitting}>
+                        Review Order
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
+                {currentStep === "review" && (
+                  <div className="bg-white rounded-lg border border-border p-6 space-y-6">
+                    <h2 className="text-2xl font-bold">Review Your Order</h2>
+
+                    {/* Order Items */}
+                    <div className="border-t border-border pt-4">
+                      <h3 className="font-semibold mb-4">Items</h3>
+                      <div className="space-y-2">
+                        {items.map((item) => (
+                          <div key={item.productId} className="flex justify-between text-sm">
+                            <span>
+                              {item.name} x {item.quantity}
+                            </span>
+                            <span>${(item.price * item.quantity).toFixed(2)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Shipping Info */}
+                    <div className="border-t border-border pt-4">
+                      <h3 className="font-semibold mb-2">Shipping To</h3>
+                      <p className="text-sm text-neutral-600">
+                        {shippingForm.address}, {shippingForm.city}, {shippingForm.state} {shippingForm.zipCode}
+                      </p>
+                    </div>
+
+                    <div className="flex gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full sm:flex-1 bg-transparent"
+                        onClick={() => setCurrentStep("payment")}
+                        disabled={isSubmitting}
+                      >
+                        Back
+                      </Button>
+                      <Button 
+                        type="button" 
+                        onClick={handlePlaceOrder} 
+                        className="w-full sm:flex-1"
+                        disabled={isSubmitting}
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Processing...
+                          </>
+                        ) : (
+                          "Place Order"
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {currentStep === "confirmation" && (
+                  <div className="bg-white rounded-lg border border-border p-6 space-y-6 text-center">
+                    <div className="text-6xl mb-4">✓</div>
+                    <h2 className="text-3xl font-bold">Order Confirmed!</h2>
+                    <p className="text-neutral-600">
+                      Thank you for your purchase. Youll receive an email confirmation shortly.
+                    </p>
+                    <Link href="/tracking">
+                      <Button>View Your Orders</Button>
+                    </Link>
+                  </div>
+                )}
               </div>
 
-              {/* Shipping Info */}
-              <div className="border-t border-border pt-4">
-                <h3 className="font-semibold mb-2">Shipping To</h3>
-                <p className="text-sm text-neutral-600">
-                  {shippingForm.address}, {shippingForm.city}, {shippingForm.state} {shippingForm.zipCode}
-                </p>
-              </div>
+              {/* Order Summary Sidebar */}
+              <div className="bg-white rounded-lg border border-border p-6 h-fit order-first lg:order-last">
+                <h3 className="text-xl font-bold mb-4">Order Summary</h3>
 
-              <div className="flex gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1 bg-transparent"
-                  onClick={() => setCurrentStep("payment")}
-                  disabled={isSubmitting}
-                >
-                  Back
-                </Button>
-                <Button 
-                  type="button" 
-                  onClick={handlePlaceOrder} 
-                  className="flex-1"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Processing...
-                    </>
-                  ) : (
-                    "Place Order"
+                <div className="space-y-3 border-b border-border pb-4 mb-4">
+                  <div className="flex justify-between text-sm">
+                    <span>Subtotal</span>
+                    <span>${subtotal.toFixed(2)}</span>
+                  </div>
+
+                  {promoApplied && (
+                    <div className="flex justify-between text-sm text-green-600">
+                      <span>Discount ({promoCode})</span>
+                      <span>-${discount.toFixed(2)}</span>
+                    </div>
                   )}
-                </Button>
-              </div>
-            </div>
-          )}
 
-          {currentStep === "confirmation" && (
-            <div className="bg-white rounded-lg border border-border p-6 space-y-6 text-center">
-              <div className="text-6xl mb-4">✓</div>
-              <h2 className="text-3xl font-bold">Order Confirmed!</h2>
-              <p className="text-neutral-600">
-                Thank you for your purchase. Youll receive an email confirmation shortly.
-              </p>
-              <Link href="/tracking">
-                <Button>View Your Orders</Button>
-              </Link>
-            </div>
-          )}
-        </div>
+                  <div className="flex justify-between text-sm">
+                    <span>Shipping</span>
+                    <span>{shipping === 0 ? "FREE" : `$${shipping.toFixed(2)}`}</span>
+                  </div>
 
-        {/* Order Summary Sidebar */}
-        <div className="bg-white rounded-lg border border-border p-6 h-fit">
-          <h3 className="text-xl font-bold mb-4">Order Summary</h3>
-
-          <div className="space-y-3 border-b border-border pb-4 mb-4">
-            <div className="flex justify-between text-sm">
-              <span>Subtotal</span>
-              <span>${subtotal.toFixed(2)}</span>
-            </div>
-
-            {promoApplied && (
-              <div className="flex justify-between text-sm text-green-600">
-                <span>Discount ({promoCode})</span>
-                <span>-${discount.toFixed(2)}</span>
-              </div>
-            )}
-
-            <div className="flex justify-between text-sm">
-              <span>Shipping</span>
-              <span>{shipping === 0 ? "FREE" : `$${shipping.toFixed(2)}`}</span>
-            </div>
-
-            <div className="flex justify-between text-sm">
-              <span>Tax (Est. 10%)</span>
-              <span>${tax.toFixed(2)}</span>
-            </div>
-          </div>
-
-          <div className="flex justify-between text-lg font-bold mb-6">
-            <span>Total</span>
-            <span>${total.toFixed(2)}</span>
-          </div>
-
-          {currentStep === "review" && (
-            <div className="space-y-3 border-t border-border pt-4">
-              <div>
-                <label className="block text-sm font-medium mb-2">Promo Code</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={promoCode}
-                    onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                    placeholder="SAVE10"
-                    className="flex-1 px-2 py-2 border border-border rounded-lg text-sm"
-                    disabled={isSubmitting}
-                  />
-                  <Button type="button" variant="outline" size="sm" onClick={applyPromoCode} disabled={isSubmitting}>
-                    Apply
-                  </Button>
+                  <div className="flex justify-between text-sm">
+                    <span>Tax (Est. 10%)</span>
+                    <span>${tax.toFixed(2)}</span>
+                  </div>
                 </div>
-                <p className="text-xs text-neutral-500 mt-2">Try: SAVE10 or SAVE20</p>
+
+                <div className="flex justify-between text-lg font-bold mb-6">
+                  <span>Total</span>
+                  <span>${total.toFixed(2)}</span>
+                </div>
+
+                {currentStep === "review" && (
+                  <div className="space-y-3 border-t border-border pt-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-2">Promo Code</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={promoCode}
+                          onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                          placeholder="SAVE10"
+                          className="flex-1 px-2 py-2 border border-border rounded-lg text-sm"
+                          disabled={isSubmitting}
+                        />
+                        <Button type="button" variant="outline" size="sm" onClick={applyPromoCode} disabled={isSubmitting}>
+                          Apply
+                        </Button>
+                      </div>
+                      <p className="text-xs text-neutral-500 mt-2">Try: SAVE10 or SAVE20</p>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
     </div>
+    
   )
 }

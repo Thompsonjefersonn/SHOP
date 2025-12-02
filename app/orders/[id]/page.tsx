@@ -83,7 +83,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const currentStatusIndex = statusSteps.findIndex((s) => s.status === order.status)
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-12">
+    <div className="bg-gradient-to-t from-gray-50 to-blue-100">
+        <div className="max-w-7xl mx-auto px-4 py-12">
       <Link href="/tracking" className="text-primary hover:underline mb-8 inline-flex items-center">
         <ArrowLeft className="mr-2 h-4 w-4" /> Back to Orders
       </Link>
@@ -251,5 +252,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         </div>
       </div>
     </div>
+    </div>
+    
   )
 }
