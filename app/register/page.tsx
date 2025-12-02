@@ -83,7 +83,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 flex items-center justify-center px-4">
+    <div className="p-5 min-h-screen bg-neutral-50 flex items-center justify-center px-4 bg-gradient-to-b from-blue-100 to-gray-50">
       <div className="w-full max-w-md bg-white rounded-lg border border-border p-8 space-y-6">
         
         <div className="text-center">
