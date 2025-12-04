@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { createContext, useContext, useState, useEffect, useCallback } from "react"
-import { useAuth } from "@/lib/auth-context" 
+import { useAuth } from "@/lib/auth-context"
 
 // --- INTERFACES ---
 
@@ -14,6 +14,7 @@ export interface OrderItem {
 }
 
 export interface Order {
+  pk?: string
   id: string
   userId: string
   items: OrderItem[]
@@ -21,7 +22,8 @@ export interface Order {
   shipping: number
   tax: number
   total: number
-  status: "pending" | "confirmed" | "shipped" | "delivered"
+  // Status sudah update support 'cancelled'
+  status: "pending" | "confirmed" | "shipped" | "delivered" | "cancelled"
   shippingAddress: {
     fullName: string
     email: string
@@ -54,7 +56,7 @@ interface PlaceOrderInput {
 
 interface OrderContextType {
   orders: Order[]
-  isLoading: boolean 
+  isLoading: boolean
   placeOrder: (input: PlaceOrderInput) => Promise<Order>
   refreshOrders: () => Promise<void>
   getOrdersByUserId: (userId: string) => Order[]
@@ -71,31 +73,47 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
 
   const baseUrl = process.env.NEXT_PUBLIC_API_URL
 
-  // --- FUNGSI FETCH DATA (GET) DARI API GATEWAY ---
+  // --- FUNGSI FETCH DATA (GET) ---
   const refreshOrders = useCallback(async () => {
-    // Jangan fetch kalau belum login atau URL tidak ada
     if (!baseUrl || !user) return
 
     setIsLoading(true)
     try {
-      console.log("Fetching orders from:", `${baseUrl}/order?userId=${user.id}`)
-      
-      // PENTING: Menggunakan path '/order' sesuai screenshot API Gateway Anda
-      const response = await fetch(`${baseUrl}/order?userId=${user.id}`, {
-        method: "GET", 
+      // Logic: Admin ambil semua, User ambil punya sendiri
+      const url = user.role === "admin"
+        ? `${baseUrl.replace(/\/$/, "")}/order`
+        : `${baseUrl.replace(/\/$/, "")}/order?userId=${encodeURIComponent(user.id)}`
+
+      const response = await fetch(url, {
+        method: "GET",
         headers: { "Content-Type": "application/json" },
       })
 
       if (response.ok) {
-        const data = await response.json()
-        // Lambda mungkin mengembalikan null jika kosong, jadi kita pastikan jadi array []
-        const fetchedOrders = Array.isArray(data) ? data : []
-        
-        console.log("Orders loaded:", fetchedOrders.length)
+        const text = await response.text()
+        let data: any = null
+        try {
+          data = text ? JSON.parse(text) : null
+        } catch (e) {
+          console.warn("Response not JSON:", text)
+        }
+
+        let fetchedOrders: Order[] = []
+        if (Array.isArray(data)) {
+          fetchedOrders = data
+        } else if (data && Array.isArray(data.orders)) {
+          fetchedOrders = data.orders
+        } else if (data && Array.isArray(data.Items)) {
+          fetchedOrders = data.Items
+        } else if (data && data.order) {
+           fetchedOrders = [data.order]
+        }
+
         setOrders(fetchedOrders)
-        
-        // Simpan ke localStorage cuma buat backup kalau user offline/refresh cepat
-        localStorage.setItem("orders", JSON.stringify(fetchedOrders))
+
+        try {
+          localStorage.setItem("orders", JSON.stringify(fetchedOrders))
+        } catch (e) {}
       } else {
         console.error("Failed to fetch orders, status:", response.status)
       }
@@ -106,34 +124,33 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     }
   }, [baseUrl, user])
 
-  // 1. Auto fetch saat user login
+  // Auto fetch saat login
   useEffect(() => {
     if (user) {
       refreshOrders()
     } else {
-      setOrders([]) // Clear data kalau logout
+      setOrders([])
     }
   }, [user, refreshOrders])
 
-  // 2. Fallback: Load localStorage CUMA kalau state masih kosong (biar gak nge-blink putih)
+  // Load LocalStorage backup
   useEffect(() => {
-    const storedOrders = localStorage.getItem("orders")
-    if (storedOrders && orders.length === 0) {
+    const storedOrders = typeof window !== "undefined" ? localStorage.getItem("orders") : null
+    if (storedOrders) {
       try {
         setOrders(JSON.parse(storedOrders))
       } catch (e) {
-        console.error("Error parsing localstorage", e)
+        console.error("Error parsing stored orders", e)
       }
     }
-  }, []) 
+  }, [])
 
-  // --- FUNGSI PLACE ORDER (POST) ---
+  // --- PLACE ORDER ---
   const placeOrder = async (input: PlaceOrderInput): Promise<Order> => {
     if (!baseUrl) throw new Error("API URL missing")
 
     try {
-      // POST ke /order
-      const response = await fetch(`${baseUrl}/order`, {
+      const response = await fetch(`${baseUrl.replace(/\/$/, "")}/order`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -145,17 +162,13 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       }
 
       const data = await response.json()
-      const newOrder = data.order
+      const newOrder: Order = data.order || data
 
-      // Setelah order sukses, kita update state lokal
       setOrders((prev) => {
         const updated = [...prev, newOrder]
         localStorage.setItem("orders", JSON.stringify(updated))
         return updated
       })
-      
-      // Optional: Fetch ulang dari server untuk memastikan data sinkron
-      // refreshOrders() 
 
       return newOrder
     } catch (error) {
@@ -165,10 +178,11 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   }
 
   const getOrdersByUserId = (userId: string) => orders.filter((o) => o.userId === userId)
-  const getOrderById = (orderId: string) => orders.find((o) => o.id === orderId)
   
+  const getOrderById = (orderId: string) => orders.find((o) => o.id === orderId || o.pk === orderId)
+
   const updateOrderStatus = (id: string, status: Order["status"]) => {
-    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)))
+    setOrders((prev) => prev.map((o) => (o.id === id || o.pk === id ? { ...o, status } : o)))
   }
 
   return (

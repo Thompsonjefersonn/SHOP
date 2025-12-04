@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: pass,
       options: {
         userAttributes: {
-          email: email,
+          email: email, 
           name: name,
           phone_number: phoneNumber ,
           "updated_at" : current_timestamp.toString()

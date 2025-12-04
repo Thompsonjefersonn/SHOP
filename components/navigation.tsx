@@ -36,7 +36,7 @@ const menuRef = useRef<HTMLDivElement | null>(null);
     <nav className="bg-white border-b border-border sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
         <Link href="/" className="text-xl font-bold text-primary">
-          ShopHub
+          ShopCo
         </Link>
 
         {/* ===== DESKTOP MENU ===== */}
