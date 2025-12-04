@@ -22,8 +22,8 @@ type Props = {
 
 export default async function ProductPage({ params }: Props) {
   // 1. Handle params (support Next.js 13/14/15)
-  const resolvedParams = (params as any)?.then ? (await params) : params;
-  const id = String(resolvedParams?.id ?? "").trim();
+ const resolvedParams = await params;
+  const id = resolvedParams.id;
   if (!id) return notFound();
 
   // 2. Setup API URL
