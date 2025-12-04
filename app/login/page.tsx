@@ -174,29 +174,7 @@ export default function LoginPage() {
           </form>
         )}
 
-        {!needNewPassword && (
-          <div className="space-y-2 pt-4 border-t">
-            <p className="text-xs text-center text-gray-500 uppercase">Demo Credentials</p>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => doClientLogin("user@test.com", "userpassword")}
-              disabled={isLoading}
-            >
-              Login as User
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => doClientLogin("admin@test.com", "adminpassword")}
-              disabled={isLoading}
-            >
-              Login as Admin
-            </Button>
-          </div>
-        )}
+
 
         <p className="text-center text-sm text-neutral-600">
           Don't have an account?{" "}
