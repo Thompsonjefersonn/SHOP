@@ -46,7 +46,7 @@ export default function ProductReviews({ productId }: ProductReviewsProps) {
       id: `review-${Date.now()}`,
       productId,
       userId: user.id,
-      userName: user.email.split("@")[0],
+      userName: user.email?.split("@")[0] ?? "Anonymous",
       rating,
       title,
       comment,
