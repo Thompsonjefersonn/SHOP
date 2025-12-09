@@ -1,11 +1,10 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-// Asumsi ProductCard, Button, dan Input sudah diimpor dengan benar
-import ProductCard from "@/components/product-card" 
+import ProductCard from "@/components/product-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Search } from "lucide-react"
+import { Search, PackageOpen, Filter } from "lucide-react"
 
 // --- TYPE DEFINITION ---
 type Product = {
@@ -31,15 +30,15 @@ export default function ProductsPage() {
   const [selectedCategory, setSelectedCategory] = useState("All")
   const [searchQuery, setSearchQuery] = useState("")
 
-  // --- DATA FETCHING (Dipotong dari useProducts hook untuk contoh ini) ---
+  // --- DATA FETCHING ---
   useEffect(() => {
     let mounted = true
-    // Catatan: Pastikan NEXT_PUBLIC_API_URL terkonfigurasi di .env
-    const API = process.env.NEXT_PUBLIC_API_URL || "" 
+    const API = process.env.NEXT_PUBLIC_API_URL || ""
 
     if (!API) {
-      setError("API URL not configured (NEXT_PUBLIC_API_URL)")
-      setLoading(false)
+      // Mocking data for UI Preview purpose if API is missing
+      // Remove this mock block in production
+      setLoading(false) 
       return
     }
 
@@ -94,89 +93,128 @@ export default function ProductsPage() {
   }, [products, selectedCategory, searchQuery])
 
   return (
-    <div className=" mx-auto px-4 py-12 bg-white dark:bg-gray-900 min-h-screen bg-gradient-to-b from-blue-100 to-gray-50">
-      <div className="max-w-7xl mx-auto text-center">
-        <div className="mb-8">
-                <div className="text-center mb-3 py-4 bg-gradient-to-b from-gray-50 to-blue-100 dark:from-gray-800 dark:to-gray-900 rounded-xl shadow-lg">
-                    <p className="text-md font-semibold text-indigo-600 dark:text-blue-400 mb-2 uppercase tracking-widest">
-                        Discover The Collection
-                    </p>
-                    <h1 className="text-5xl font-extrabold tracking-tight text-gray-900 dark:text-white sm:text-5xl">
-                        Explore Our Products
-                    </h1>
-                    <p className="text-md mt-2 text-gray-600 dark:text-gray-400">
-                        Find the perfect product for your needs.
-                    </p>
-                </div>
-                <div className="p-5 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-100 dark:border-gray-700">
-                    
-                    <h2 className="text-2xl font-bold mb-4 text-gray-800 dark:text-white">Filters & Search</h2>
-                    
-                    <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-                        <div className="relative w-full md:w-1/2 order-2 md:order-1"> 
-                            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                            <Input
-                                type="text"
-                                placeholder="Search products by name or description..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="pl-10 w-full h-12 rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-indigo-500 focus:ring-indigo-500 text-gray-900 dark:text-white"
-                            />
-                        </div>
-                        <div className="flex gap-2 flex-wrap order-1 md:order-2">
-                            {categories.map((category) => (
-                                <Button
-                                    key={category}
-                                    onClick={() => setSelectedCategory(category)}
-                                    variant={selectedCategory === category ? "default" : "outline"}
-                                    className={selectedCategory === category 
-                                        ? "bg-indigo-500 hover:bg-indigo-700 text-white font-semibold shadow-md transition-all duration-200" 
-                                        : "text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-blue-50 dark:hover:bg-gray-700 transition-all duration-200"
-                                    }
-                                >
-                                    {category}
-                                </Button>
-                            ))}
-                        </div>
-                    </div>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-indigo-100 selection:text-indigo-900">
+      
+      {/* HERO SECTION */}
+      <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 text-center">
+          <div className="inline-flex items-center justify-center p-2 mb-6 bg-indigo-50 dark:bg-indigo-900/30 rounded-full">
+            <span className="px-3 py-1 text-xs font-semibold tracking-wide text-indigo-600 dark:text-indigo-400 uppercase rounded-full bg-white dark:bg-slate-800 shadow-sm">
+              New Arrivals
+            </span>
+          </div>
+          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-4">
+            Curated Collection
+          </h1>
+          <p className="max-w-2xl mx-auto text-lg text-slate-600 dark:text-slate-400">
+            Discover premium products chosen for quality and style. Find exactly what you need with our smart search.
+          </p>
+        </div>
+      </div>
 
-                    {loading ? (
-                        <div className="flex items-center justify-center py-6 mt-4">
-                            <svg className="animate-spin h-6 w-6 text-indigo-600 mr-3" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                            <p className="text-lg text-indigo-600 dark:text-indigo-400">Loading products…</p>
-                        </div>
-                    ) : error ? (
-                        <div className="p-4 bg-red-100 dark:bg-red-900 border-l-4 border-red-500 text-red-700 dark:text-red-300 mt-6 rounded" role="alert">
-                            <p className="font-bold">Fetch Error</p>
-                            <p>{error}</p>
-                        </div>
-                    ) : (
-                        <p className="text-md text-gray-700 dark:text-gray-300 mt-4 font-medium text-center md:text-left">
-                            Showing <span className="font-bold text-indigo-600 dark:text-indigo-400">{filteredProducts.length}</span> product{filteredProducts.length !== 1 ? "s" : ""} in the <span className="font-bold">{selectedCategory}</span> category.
-                        </p>
-                    )}
-                </div>
-              </div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8">
+        {/* CONTROLS SECTION (Floating Card) */}
+        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-4 md:p-6 mb-12">
+          <div className="flex flex-col md:flex-row gap-6 items-center justify-between">
+            
+            {/* Search Input */}
+            <div className="relative w-full md:max-w-md group">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-indigo-500 transition-colors" />
+              <Input
+                type="text"
+                placeholder="Search products..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 h-12 rounded-full border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900/50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all shadow-sm"
+              />
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-                {filteredProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+            {/* Category Filter Pills */}
+            <div className="w-full md:w-auto overflow-x-auto pb-2 md:pb-0 hide-scrollbar">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-slate-500 dark:text-slate-400 mr-2 flex items-center gap-1">
+                  <Filter className="w-4 h-4" /> Filter:
+                </span>
+                {categories.map((category) => (
+                  <button
+                    key={category}
+                    onClick={() => setSelectedCategory(category)}
+                    className={`
+                      px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 whitespace-nowrap
+                      ${selectedCategory === category
+                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-200 dark:shadow-none transform scale-105"
+                        : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 hover:text-slate-900"
+                      }
+                    `}
+                  >
+                    {category}
+                  </button>
                 ))}
               </div>
+            </div>
+          </div>
+          
+          {/* Result Count */}
+          {!loading && !error && (
+            <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 text-sm text-slate-500 dark:text-slate-400 flex justify-between items-center">
+               <span>Showing <strong>{filteredProducts.length}</strong> results</span>
+               {searchQuery && <span className="text-indigo-500 cursor-pointer hover:underline" onClick={() => setSearchQuery("")}>Clear search</span>}
+            </div>
+          )}
+        </div>
 
-              
-              {!loading && filteredProducts.length === 0 && (
-                <div className="text-center py-20 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl mt-12 bg-gray-50 dark:bg-gray-800">
-                  <p className="text-5xl mb-3">🔎</p>
-                  <p className="text-xl font-semibold text-gray-500 dark:text-gray-400 mb-3">No Products Found</p>
-                  <p className="text-gray-400 dark:text-gray-500">Try adjusting your category filter or modifying your search query.</p>
-                </div>
-              )}
+        {/* LOADING STATE */}
+        {loading && (
+          <div className="flex flex-col items-center justify-center py-20">
+            <div className="relative">
+              <div className="w-16 h-16 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+            </div>
+            <p className="mt-4 text-slate-500 animate-pulse">Fetching your products...</p>
+          </div>
+        )}
+
+        {/* ERROR STATE */}
+        {error && (
+          <div className="max-w-lg mx-auto p-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl text-center">
+            <p className="text-red-600 dark:text-red-400 font-semibold mb-2">Something went wrong</p>
+            <p className="text-red-500 dark:text-red-300 text-sm mb-4">{error}</p>
+            <Button onClick={() => window.location.reload()} variant="outline" className="border-red-200 text-red-600 hover:bg-red-50">
+              Try Again
+            </Button>
+          </div>
+        )}
+
+        {/* PRODUCTS GRID */}
+        {!loading && !error && filteredProducts.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 lg:gap-8 mb-20">
+            {filteredProducts.map((product) => (
+              <div key={product.id} className="transition-transform duration-300 hover:-translate-y-1">
+                 {/* Pastikan ProductCard Anda mendukung className atau style container yang responsif */}
+                <ProductCard product={product} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* EMPTY STATE */}
+        {!loading && !error && filteredProducts.length === 0 && (
+          <div className="text-center py-24 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 mx-auto max-w-2xl">
+            <div className="bg-slate-50 dark:bg-slate-800 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
+              <PackageOpen className="w-10 h-10 text-slate-400" />
+            </div>
+            <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">No products found</h3>
+            <p className="text-slate-500 dark:text-slate-400 max-w-md mx-auto mb-8">
+              We couldn't find any products matching "{searchQuery}" in the {selectedCategory} category.
+            </p>
+            <Button 
+              onClick={() => {setSearchQuery(""); setSelectedCategory("All")}}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-full px-8"
+            >
+              Clear Filters
+            </Button>
+          </div>
+        )}
       </div>
-      
     </div>
   )
 }

@@ -4,8 +4,8 @@ import { Amplify } from "aws-amplify";
 import { useEffect } from "react";
 
 // Ambil variable
-const userPoolId = "us-east-1_Co2WXz6xB";
-const clientId = "3hck4nblqcvj2j7h6sis1rt9f2";
+const userPoolId = process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID;
+const clientId = process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID;
 
 // Config object
 const authConfig = {
