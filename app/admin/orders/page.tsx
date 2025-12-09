@@ -7,12 +7,12 @@ import { useRouter } from "next/navigation"
 import { Loader2, Truck, CheckCircle, Package, ArrowLeft, RefreshCw, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { fetchAuthSession } from "aws-amplify/auth" // ✅ TAMBAHAN: Import ini
 
 export default function AdminOrdersPage() {
   const { user } = useAuth()
   const router = useRouter()
   
-  // Menggunakan Context
   const { orders, isLoading, refreshOrders, updateOrderStatus } = useOrders()
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
@@ -34,24 +34,44 @@ export default function AdminOrdersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []) 
 
-  // --- LOGIC UPDATE STATUS ---
+  // --- LOGIC UPDATE STATUS (DIPERBAIKI) ---
   const handleUpdateStatus = async (orderId: string, newStatus: Order["status"]) => {
-    // Pesan konfirmasi beda kalau cancel
+    // 1. Cari dulu data order lengkapnya dari list yang ada
+    // Kita butuh userId dan createdAt yang tersembunyi di object ini
+    const targetOrder = orders.find(o => o.id === orderId || o.pk === orderId)
+
+    if (!targetOrder) {
+        alert("Error: Data order tidak ditemukan di browser")
+        return
+    }
+
     const confirmMessage = newStatus === 'cancelled' 
-      ? "⚠️ DANGER: Are you sure you want to CANCEL this order? This will remove it from revenue calculations."
+      ? "⚠️ DANGER: Are you sure you want to CANCEL this order?"
       : `Mark order as ${newStatus}?`
 
     if (!confirm(confirmMessage)) return
     if (!baseUrl) return
 
     setUpdatingId(orderId)
+    
     try {
+      // 2. Ambil Token Auth
+      const session = await fetchAuthSession()
+      const token = session.tokens?.idToken?.toString()
+
+      // 3. Kirim Request
       const res = await fetch(`${baseUrl.replace(/\/$/, "")}/order`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}` // Sertakan token biar aman
+        },
+        // 🔥 INI PERBAIKAN UTAMANYA:
+        // Lambda butuh 3 data ini, bukan cuma orderId
         body: JSON.stringify({
-          orderId: orderId,
-          status: newStatus
+          userId: targetOrder.userId,       // <-- AMBIL DARI targetOrder
+          createdAt: targetOrder.createdAt, // <-- AMBIL DARI targetOrder
+          status: newStatus                 // <-- Status Baru
         })
       })
 
@@ -70,7 +90,7 @@ export default function AdminOrdersPage() {
     }
   }
 
-  // --- UI ---
+  // --- UI (Tidak ada perubahan di bawah sini) ---
   if (isLoading && orders.length === 0) {
     return (
       <div className="flex h-screen items-center justify-center flex-col gap-4">
@@ -129,11 +149,12 @@ export default function AdminOrdersPage() {
                     orders
                     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
                     .map((order) => (
-                <tr key={order.id} className="hover:bg-neutral-50 transition-colors">
+                <tr key={order.id || order.pk} className="hover:bg-neutral-50 transition-colors">
                     <td className="p-4 font-mono font-medium">
-                        <Link href={`/admin/orders/${order.id}`} className="text-primary hover:underline">
-                            #{order.id.slice(0, 8)}
-                        </Link>
+                        {/* Ganti Link ini kalau belum ada page detail */}
+                        <span className="text-neutral-700">
+                            #{order.id ? order.id.slice(0, 8) : "N/A"}
+                        </span>
                     </td>
                     <td className="p-4">
                         <div className="font-medium">{order.shippingAddress?.fullName || "Guest"}</div>
@@ -143,10 +164,9 @@ export default function AdminOrdersPage() {
                         {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : "-"}
                     </td>
                     <td className="p-4 font-semibold">
-                        ${Number(order.total).toFixed(2)}
+                        $ {Number(order.total).toLocaleString("id-ID")}
                     </td>
                     <td className="p-4">
-                        {/* Status Badge dengan warna Cancellled */}
                         <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide
                             ${order.status === 'delivered' ? 'bg-green-100 text-green-800 border border-green-200' : 
                             order.status === 'shipped' ? 'bg-purple-100 text-purple-800 border border-purple-200' :
@@ -229,4 +249,4 @@ export default function AdminOrdersPage() {
       </div>
     </div>
   )
-} 
+}

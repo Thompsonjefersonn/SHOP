@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ArrowLeft, Loader2, Save, Upload } from "lucide-react"
 import Link from "next/link"
+import { fetchAuthSession } from "aws-amplify/auth" // ✅ FIX 1: Import Amplify Auth
 
 // Sesuaikan interface dengan DynamoDB
 export interface Product {
@@ -16,32 +17,34 @@ export interface Product {
   category: string
   stock: number
   rating: number
-  imageUrl?: string
-  imageKey?: string
+  image?: string    // Ini URL lengkap (https://...)
+  imageKey?: string // Ini nama file di S3 (products/...)
 }
 
 interface ProductFormProps {
-  initialData?: Product // Data awal (untuk mode Edit)
+  initialData?: Product
   isEdit?: boolean
 }
 
-// helper kecil: selalu return Record<string,string>
-function getAuthHeaders(): Record<string, string> {
-  if (typeof window === "undefined") return {}
+// ✅ FIX 2: Helper Auth diganti pakai Amplify
+const getToken = async () => {
   try {
-    const token = localStorage.getItem("token")
-    return token ? { Authorization: `Bearer ${token}` } : {}
-  } catch {
-    return {}
+    const session = await fetchAuthSession()
+    const token = session.tokens?.idToken?.toString()
+    return token
+  } catch (err) {
+    console.error("Auth session missing", err)
+    return null
   }
 }
 
-// upload helper: XMLHttpRequest untuk progress
-function uploadToS3(presignUrl: string, file: File, onProgress?: (p: number) => void) {
+// Helper Upload ke S3 (Tetap pakai XMLHttpRequest biar ada progress bar)
+function uploadToS3(presignUrl: string, file: File, contentType: string, onProgress?: (p: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", presignUrl)
-    xhr.setRequestHeader("Content-Type", file.type)
+    // PENTING: Content-Type harus sama persis dengan yang direquest saat presign
+    xhr.setRequestHeader("Content-Type", contentType) 
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) {
@@ -53,23 +56,28 @@ function uploadToS3(presignUrl: string, file: File, onProgress?: (p: number) => 
       if (xhr.status >= 200 && xhr.status < 300) resolve()
       else reject(new Error("Upload failed: " + xhr.status))
     }
-    xhr.onerror = () => reject(new Error("Network error"))
+    xhr.onerror = () => reject(new Error("Network error during upload"))
     xhr.send(file)
   })
 }
 
 export default function ProductForm({ initialData, isEdit = false }: ProductFormProps) {
   const router = useRouter()
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || ""
+  // Pastikan ambil URL dari env, dan buang slash di akhir kalau ada
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "")
+  
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // file + preview + progress + imageKey
+  // Upload State
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [uploadProgress, setUploadProgress] = useState<number>(0)
-  const [imageKey, setImageKey] = useState<string | undefined>(initialData?.imageKey)
+  
+  // Kita simpan URL dan Key dari data awal
+  const [finalImageUrl, setFinalImageUrl] = useState<string | undefined>(initialData?.image)
+  const [finalImageKey, setFinalImageKey] = useState<string | undefined>(initialData?.imageKey)
 
-  // State form inisialisasi dengan data lama jika ada
+  // Form State
   const [formData, setFormData] = useState({
     name: initialData?.name || "",
     description: initialData?.description || "",
@@ -77,22 +85,12 @@ export default function ProductForm({ initialData, isEdit = false }: ProductForm
     category: initialData?.category || "Electronics",
     stock: initialData?.stock ?? "",
     rating: initialData?.rating ?? "",
-    imageUrl: initialData?.imageUrl || "",
   })
 
+  // Set initial preview
   useEffect(() => {
-    if (initialData) {
-      setFormData({
-        name: initialData.name || "",
-        description: initialData.description || "",
-        price: initialData.price ?? "",
-        category: initialData.category || "Electronics",
-        stock: initialData.stock ?? "",
-        rating: initialData.rating ?? "",
-        imageUrl: initialData.imageUrl || "",
-      })
-      setImageKey(initialData.imageKey)
-      if (initialData.imageUrl) setPreviewUrl(initialData.imageUrl)
+    if (initialData?.image) {
+      setPreviewUrl(initialData.image)
     }
   }, [initialData])
 
@@ -108,82 +106,96 @@ export default function ProductForm({ initialData, isEdit = false }: ProductForm
     if (f) {
       setPreviewUrl(URL.createObjectURL(f))
     } else {
-      setPreviewUrl(initialData?.imageUrl || null)
+      setPreviewUrl(initialData?.image || null)
     }
   }
 
-  // minta presign ke backend
-  async function requestPresign(filename: string, contentType: string) {
-    const res = await fetch(`${baseUrl}/presign`, {
+  // ✅ FIX 3: Request Presign ke endpoint /upload yang benar
+  async function requestPresign(fileName: string, fileType: string) {
+    const token = await getToken()
+    
+    // Panggil Lambda UploadService
+    const res = await fetch(`${baseUrl}/upload`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-      body: JSON.stringify({ filename, contentType })
+      headers: { 
+        "Content-Type": "application/json", 
+        // Jangan lupa header auth kalau API Gateway filternya nyala
+        ...(token ? { Authorization: `Bearer ${token}` } : {}) 
+      },
+      body: JSON.stringify({ fileName, fileType })
     })
-    if (!res.ok) throw new Error("Presign request failed")
-    return res.json() as Promise<{ url: string; key: string }>
+
+    if (!res.ok) throw new Error("Gagal meminta URL Upload")
+    
+    // Return sesuai response Lambda UploadService: { uploadUrl, imageUrl }
+    return res.json() as Promise<{ uploadUrl: string; imageUrl: string }>
   }
 
-const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!baseUrl) return alert("API URL Missing")
+    if (!baseUrl) return alert("API URL Missing in .env")
     setIsSubmitting(true)
 
     try {
-      // 1. Validasi angka (tetap sama)
+      const token = await getToken()
+      if (!token) throw new Error("Anda harus login")
+
+      // 1. Validasi Angka
       const priceNum = Number(formData.price)
       const stockNum = Number(formData.stock)
       const ratingNum = Number(formData.rating)
       
       if (Number.isNaN(priceNum)) throw new Error("Price harus angka")
-      // ... validasi lain ...
 
-      // 2. Siapkan variabel untuk Key yang akan dikirim
-      // Default-nya ambil dari state (jika tidak ada upload baru)
-      let finalKey = imageKey; 
+      // 2. Logic Upload Gambar (Jika ada file baru)
+      let currentImageUrl = finalImageUrl;
+      let currentImageKey = finalImageKey;
 
-      // 3. Logic Upload
       if (file) {
-        const presign = await requestPresign(file.name, file.type)
-        await uploadToS3(presign.url, file, (p) => setUploadProgress(p))
+        // A. Minta URL
+        const presignData = await requestPresign(file.name, file.type)
         
-        // Update variable LOKAL agar bisa dipakai langsung di bawah
-        finalKey = presign.key 
+        // B. Upload ke S3
+        await uploadToS3(presignData.uploadUrl, file, file.type, (p) => setUploadProgress(p))
         
-        // Update state agar UI ikut berubah (untuk render berikutnya)
-        setImageKey(presign.key) 
+        // C. Update variable lokal
+        currentImageUrl = presignData.imageUrl
+        // Key bisa kita ekstrak dari URL atau biarkan null kalau gak butuh tracking ketat
+        // Contoh URL: https://bucket.s3.../products/123-sepatu.jpg
+        // currentImageKey = ... (opsional)
       }
 
-      // 4. Build Payload menggunakan VARIABLE LOKAL (finalKey)
+      // 3. Siapkan Payload untuk ProductService
       const payload: any = {
         ...formData,
         price: priceNum,
         stock: Number.isNaN(stockNum) ? 0 : stockNum,
         rating: Number.isNaN(ratingNum) ? 0 : ratingNum,
-        imageKey: finalKey || "", // <--- PAKAI finalKey, JANGAN imageKey state
+        reviews: initialData?.rating || 0, // Pertahankan review count
+        image: currentImageUrl || "", // ✅ FIX 4: Kirim 'image' (URL) bukan Key
       }
 
-      // Opsional: set imageUrl jika Anda ingin menyimpan URL publik juga
-      // if (finalKey) payload.imageUrl = `https://BUCKET.s3.amazonaws.com/${finalKey}`
+      console.log("Sending payload:", payload);
 
-      console.log("Sending payload:", payload); // Debugging: cek di console browser
-
-      const commonHeaders: Record<string, string> = {
+      const headers = {
         "Content-Type": "application/json",
-        ...getAuthHeaders()
+        "Authorization": `Bearer ${token}`
       }
 
-      // 5. Kirim ke Backend (tetap sama)
+      // 4. Kirim ke Backend
       let res: Response
       if (isEdit && initialData?.id) {
+        // PUT
         res = await fetch(`${baseUrl}/products`, {
           method: "PUT",
-          headers: commonHeaders,
+          headers,
           body: JSON.stringify({ id: initialData.id, ...payload })
         })
       } else {
+        // POST
         res = await fetch(`${baseUrl}/products`, {
           method: "POST",
-          headers: commonHeaders,
+          headers,
           body: JSON.stringify(payload)
         })
       }
@@ -192,9 +204,10 @@ const handleSubmit = async (e: React.FormEvent) => {
         router.push("/admin/products")
         router.refresh()
       } else {
-        const err = await res.json().catch(() => ({ message: "Unknown error" }))
-        alert(`Gagal menyimpan: ${err.message || "Unknown error"}`)
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.message || "Gagal menyimpan produk")
       }
+
     } catch (err: any) {
       console.error(err)
       alert(err.message || "Terjadi kesalahan")
@@ -204,7 +217,7 @@ const handleSubmit = async (e: React.FormEvent) => {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-12">
+    <div className="max-w-3xl mx-auto px-4 py-12">
       <Link href="/admin/products" className="flex items-center gap-2 text-neutral-500 mb-8 hover:text-primary transition-colors">
         <ArrowLeft className="w-4 h-4" />
         Back to Products
@@ -215,91 +228,111 @@ const handleSubmit = async (e: React.FormEvent) => {
         <p className="text-neutral-600">{isEdit ? "Update product details" : "Create a new item in catalog"}</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-lg border border-border p-8 space-y-6 shadow-sm">
-        <div className="space-y-4">
+      <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-border p-8 space-y-8 shadow-sm">
+        
+        {/* Basic Info */}
+        <div className="grid gap-6">
             <div>
-                <label className="block text-sm font-medium mb-1">Product Name</label>
-                <Input name="name" value={formData.name} onChange={handleChange} required placeholder="Product Name" />
+                <label className="block text-sm font-semibold mb-2">Product Name</label>
+                <Input name="name" value={formData.name} onChange={handleChange} required placeholder="Sony WH-1000XM5" />
             </div>
             
             <div>
-                <label className="block text-sm font-medium mb-1">Description</label>
+                <label className="block text-sm font-semibold mb-2">Description</label>
                 <textarea 
                     name="description" 
                     value={formData.description} 
                     onChange={handleChange} 
                     required 
-                    rows={3}
-                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    rows={4}
+                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-primary focus:outline-none"
                 />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <label className="block text-sm font-medium mb-1">Price ($)</label>
-                    <Input type="number" name="price" value={formData.price as any} onChange={handleChange} required step="0.01" />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium mb-1">Stock</label>
-                    <Input type="number" name="stock" value={formData.stock as any} onChange={handleChange} required />
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <label className="block text-sm font-medium mb-1">Category</label>
-                    <select 
-                        name="category" 
-                        value={formData.category} 
-                        onChange={handleChange}
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        <option value="Electronics">Electronics</option>
-                        <option value="Clothing">Clothing</option>
-                        <option value="Accessories">Accessories</option>
-                        <option value="Home">Home</option>
-                    </select>
-                </div>
-                <div>
-                    <label className="block text-sm font-medium mb-1">Rating (0-5)</label>
-                    <Input type="number" name="rating" value={formData.rating as any} onChange={handleChange} step="0.1" max="5" />
-                </div>
-            </div>
-
-            <div>
-                <label className="block text-sm font-medium mb-1">Image</label>
-                <div className="flex items-center gap-3">
-                  <input type="file" accept="image/*" onChange={handleFileChange} />
-                  <div className="flex items-center gap-2 text-sm text-neutral-600">
-                    <Upload className="w-4 h-4" />
-                    <span>{file ? file.name : (imageKey ? "Using existing image" : "No image selected")}</span>
-                  </div>
-                </div>
-
-                {previewUrl && (
-                  <div className="mt-3">
-                    <img src={previewUrl} alt="preview" className="max-h-40 rounded-md border" />
-                  </div>
-                )}
-
-                {uploadProgress > 0 && uploadProgress < 100 && (
-                  <div className="mt-2">
-                    <div className="text-sm">Uploading: {uploadProgress}%</div>
-                    <div className="w-full bg-gray-200 rounded h-2 mt-1">
-                      <div style={{ width: `${uploadProgress}%` }} className="h-2 bg-primary rounded" />
-                    </div>
-                  </div>
-                )}
             </div>
         </div>
 
-        <div className="flex justify-end gap-3 pt-4">
-            <Link href="/admin/products"><Button type="button" variant="outline">Cancel</Button></Link>
-            <Button type="submit" disabled={isSubmitting}>
+        {/* Pricing & Category */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+                <label className="block text-sm font-semibold mb-2">Price ($)</label>
+                <Input type="number" name="price" value={formData.price as any} onChange={handleChange} required placeholder="4500000" />
+            </div>
+            <div>
+                <label className="block text-sm font-semibold mb-2">Stock</label>
+                <Input type="number" name="stock" value={formData.stock as any} onChange={handleChange} required placeholder="10" />
+            </div>
+            <div>
+                <label className="block text-sm font-semibold mb-2">Category</label>
+                <select 
+                    name="category" 
+                    value={formData.category} 
+                    onChange={handleChange}
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-primary focus:outline-none"
+                >
+                    <option value="Electronics">Electronics</option>
+                    <option value="Clothing">Clothing</option>
+                    <option value="Accessories">Accessories</option>
+                    <option value="Home">Home</option>
+                    <option value="Books">Books</option>
+                </select>
+            </div>
+            <div>
+                <label className="block text-sm font-semibold mb-2">Rating (Initial)</label>
+                <Input type="number" name="rating" value={formData.rating as any} onChange={handleChange} step="0.1" max="5" placeholder="0.0" />
+            </div>
+        </div>
+
+        {/* Image Upload Section */}
+        <div className="border-t pt-6">
+            <label className="block text-sm font-semibold mb-4">Product Image</label>
+            
+            <div className="flex flex-col sm:flex-row gap-6 items-start">
+                {/* Upload Area */}
+                <div className="flex-1 w-full">
+                    <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition">
+                        <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                            <Upload className="w-8 h-8 text-gray-400 mb-2" />
+                            <p className="text-sm text-gray-500"><span className="font-semibold">Click to upload</span> or drag and drop</p>
+                            <p className="text-xs text-gray-500">SVG, PNG, JPG or GIF (MAX. 2MB)</p>
+                        </div>
+                        <input type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
+                    </label>
+
+                    {/* Progress Bar */}
+                    {uploadProgress > 0 && uploadProgress < 100 && (
+                        <div className="mt-3">
+                            <div className="flex justify-between text-xs mb-1">
+                                <span>Uploading...</span>
+                                <span>{uploadProgress}%</span>
+                            </div>
+                            <div className="w-full bg-gray-200 rounded-full h-2">
+                                <div className="bg-blue-600 h-2 rounded-full transition-all duration-300" style={{ width: `${uploadProgress}%` }}></div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {/* Preview Area */}
+                <div className="w-32 h-32 flex-shrink-0 bg-gray-100 rounded-lg border flex items-center justify-center overflow-hidden">
+                    {previewUrl ? (
+                        <img src={previewUrl} alt="Preview" className="w-full h-full object-cover" />
+                    ) : (
+                        <span className="text-xs text-gray-400">No image</span>
+                    )}
+                </div>
+            </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex justify-end gap-3 pt-4 border-t">
+            <Link href="/admin/products">
+                <Button type="button" variant="outline" className="px-6">Cancel</Button>
+            </Link>
+            <Button type="submit" disabled={isSubmitting} className="px-6 bg-black text-white hover:bg-gray-800">
                 {isSubmitting ? <Loader2 className="animate-spin w-4 h-4 mr-2"/> : <Save className="w-4 h-4 mr-2"/>}
                 {isEdit ? "Update Product" : "Save Product"}
             </Button>
         </div>
+
       </form>
     </div>
   )

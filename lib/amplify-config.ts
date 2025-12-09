@@ -7,10 +7,10 @@ export function configureAmplify() {
     Auth: {
       Cognito: {
         // 1. Masukkan User Pool ID (Contoh: us-east-1_AbCdEf)
-        userPoolId: "us-east-1_Co2WXz6xB", 
+        userPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID || "", 
         
         // 2. Masukkan App Client ID (Contoh: 5gth6...)
-        userPoolClientId: "3hck4nblqcvj2j7h6sis1rt9f2", 
+        userPoolClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID || "", 
       },
     },
   })

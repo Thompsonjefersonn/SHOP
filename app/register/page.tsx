@@ -73,7 +73,7 @@ export default function RegisterPage() {
     setError("")
     setIsLoading(true)
     try {
-      await confirmRegister(username, otpCode)
+      await confirmRegister(email, otpCode)
       router.push("/login") 
     } catch (err) {
       setError(err instanceof Error ? err.message : "Verification failed")

@@ -44,7 +44,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter()
 
   // Pastikan URL API sudah benar
-  const API_URL = `https://pd49wjii5a.execute-api.us-east-1.amazonaws.com/Production/cart`
+  const BASE_URL = process.env.NEXT_PUBLIC_API_URL
+  const API_URL = BASE_URL ? `${BASE_URL}/cart` : ""
 
   // --- HELPER: GET TOKEN ---
   const getToken = async () => {
@@ -290,16 +291,51 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const updateQuantity = async (productId: string, newQuantity: number) => {
-    if (newQuantity <= 0) return removeFromCart(productId)
+// --- 4. UPDATE QUANTITY (REVISI: Pake Method PUT) ---
+  const updateQuantity = async (productId: string, newQuantity: number) => {
+    // 1. Validasi: Kalau 0 atau kurang, anggap sebagai Remove
+    if (newQuantity <= 0) return removeFromCart(productId)
 
-    const currentItem = items.find(i => i.productId === productId)
-    if (!currentItem) return
-    const diff = newQuantity - currentItem.quantity
-    if (diff === 0) return
+    // 2. Optimistic UI Update (Update tampilan duluan)
+    setItems(prev => {
+      const next = prev.map(p => p.productId === productId ? { ...p, quantity: newQuantity } : p)
+      saveLocal(next)
+      return next
+    })
 
-    await addToCart(productId, diff, currentItem.price, currentItem.name, currentItem.image || undefined)
-  }
+    const token = await getToken()
+    
+    // 3. Logic: Logged In User -> Tembak API PUT
+    if (token) {
+      try {
+        const res = await fetch(API_URL, {
+          method: "PUT", // 🔥 Pakai PUT, bukan POST
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+          },
+          // Payload simpel sesuai Lambda PUT kita
+          body: JSON.stringify({ productId, quantity: newQuantity }),
+        })
+
+        if (!res.ok) throw new Error("Gagal update quantity di server")
+        
+      } catch (error) {
+        console.error("Failed to update quantity:", error)
+        // Opsional: Revert balik kalau gagal (fetchCart ulang)
+        fetchCart()
+      }
+    } else {
+      // 4. Logic: Guest User (Update Pending List di Local Storage)
+      const currentPending = localStorage.getItem(PENDING_KEY)
+      if (currentPending) {
+         let list = JSON.parse(currentPending)
+         // Cari item di pending list dan update angkanya
+         list = list.map((p: any) => p.productId === productId ? { ...p, quantity: newQuantity } : p)
+         localStorage.setItem(PENDING_KEY, JSON.stringify(list))
+      }
+    }
+  }
 
   const clearCart = async () => {
     setItems([])

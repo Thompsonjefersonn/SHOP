@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     
     const current_timestamp = Math.floor(Date.now() / 1000)
     const result = await signUp({
-      username: username, // Username unik (contoh: user123)
+      username: email, // Username unik (contoh: user123)
       password: pass,
       options: {
         userAttributes: {
