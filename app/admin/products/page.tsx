@@ -96,7 +96,7 @@ export default function AdminProductsPage() {
     setIsDeleting(id)
     try {
       // Prefer using path param /products/{id}
-      const endpoint = `${baseUrl}/products/${encodeURIComponent(id)}`
+      const endpoint = `${baseUrl}/products?id=${encodeURIComponent(id)}`
       // If your API expects ?id=, uncomment the next line and comment the previous:
       // const endpoint = `${baseUrl}/products?id=${encodeURIComponent(id)}`
 
