@@ -2,38 +2,39 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Truck, ShieldCheck, RefreshCcw, Star } from "lucide-react"
 import Image from "next/image"
+import { getAllProducts } from "@/lib/product-data"
 
-// Hardcoded S3 Image URLs
-const featuredProductImageUrls = [
-  "https://shopco-product-images.s3.us-east-1.amazonaws.com/classic-webcam.png",
-  "https://shopco-product-images.s3.us-east-1.amazonaws.com/ergonomic-office-chair.jpeg",
-  "https://shopco-product-images.s3.us-east-1.amazonaws.com/mechanical-keyboard.png",
-];
+export const dynamic = "force-dynamic"
 
-export default function Home() {
-  const featuredProducts = [
-    {
-      id: 1,
-      name: "Wireless Headphones",
-      category: "Audio",
-      price: "$129",
-      imageUrl: featuredProductImageUrls[0]
-    },
-    {
-      id: 2,
-      name: "Compact Charger",
-      category: "Accessories",
-      price: "$49",
-      imageUrl: featuredProductImageUrls[1]
-    },
-    {
-      id: 3,
-      name: "Ergonomic Mouse",
-      category: "Peripherals",
-      price: "$89",
-      imageUrl: featuredProductImageUrls[2]
-    },
-  ];
+export default async function Home() {
+  const allProducts = await getAllProducts();
+  interface Product {
+    id: string;
+    name: string;
+    description: string;
+    price: number;
+    category: string;
+    image?: string;
+    imageKey?: string;
+  }
+
+  const featuredProducts :Product[] =
+    (allProducts as any[]).slice(0,3)
+  ;
+
+  const getImageUrl = (product:Product) => {
+    const S3_BASE = "https://shopco-product-images.s3.us-east-1.amazonaws.com";
+    if(product.imageKey) {
+      const cleanKey = product.imageKey.startsWith('/') ? product.imageKey.substring(1) : product.imageKey
+      return `${S3_BASE}/${cleanKey}`;
+    }
+    if(product.image) {
+      if(product.image.startsWith("http")) return product.image;
+      return `${S3_BASE}/${product.image}`
+    }
+    return "/placeholder-image.png";
+  }
+  
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 font-sans selection:bg-indigo-100 selection:text-indigo-900">
@@ -77,7 +78,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* --- FEATURED PRODUCTS SECTION --- */}
+      {/* --- FEATURED PRODUCTS SECTION (Updated) --- */}
       <section className="max-w-7xl mx-auto px-4 py-20">
         <div className="flex flex-col md:flex-row justify-between items-end mb-12 gap-4">
           <div>
@@ -91,54 +92,65 @@ export default function Home() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {featuredProducts.map((product) => (
-            <div key={product.id} className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-xl hover:shadow-indigo-100/50 dark:hover:shadow-none transition-all duration-300 overflow-hidden flex flex-col">
-              
-              {/* Image Area with Zoom Effect */}
-              <div className="relative h-64 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <Image
-                  src={product.imageUrl}
-                  alt={product.name}
-                  fill
-                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                  className="object-cover group-hover:scale-110 transition-transform duration-500 ease-in-out"
-                />
-                {/* Overlay Button */}
-                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300 flex items-center justify-center opacity-0 group-hover:opacity-100">
-                   <Button size="sm" className="bg-white text-slate-900 hover:bg-slate-100 border-none shadow-lg transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
-                      Quick View
-                   </Button>
-                </div>
-              </div>
-
-              {/* Content Area */}
-              <div className="p-6 flex flex-col flex-grow">
-                <div className="flex justify-between items-start mb-2">
-                   <div>
-                      <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1">
-                        {product.category}
-                      </p>
-                      <h3 className="font-bold text-lg text-slate-900 dark:text-white leading-tight group-hover:text-indigo-600 transition-colors">
-                        {product.name}
-                      </h3>
-                   </div>
-                   <span className="font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded text-sm">
-                      {product.price}
-                   </span>
-                </div>
+        {/* Cek apakah ada produk */}
+        {featuredProducts.length === 0 ? (
+           <div className="text-center py-10 text-slate-500">Belum ada produk yang tersedia.</div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {featuredProducts.map((product) => (
+              <div key={product.id} className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-xl hover:shadow-indigo-100/50 dark:hover:shadow-none transition-all duration-300 overflow-hidden flex flex-col">
                 
-                <p className="text-slate-500 dark:text-slate-400 text-sm line-clamp-2 mb-4 flex-grow">
-                   Experience premium quality with our best-selling {product.name.toLowerCase()}. 
-                </p>
+                {/* Image Area with Zoom Effect */}
+                <div className="relative h-64 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <Image
+                    src={getImageUrl(product)} 
+                    alt={product.name}
+                    fill
+                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                    className="object-cover group-hover:scale-110 transition-transform duration-500 ease-in-out"
+                  />
+                  {/* Overlay Button */}
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300 flex items-center justify-center opacity-0 group-hover:opacity-100">
+                    <Link href={`/products/${product.id}`}>
+                      <Button size="sm" className="bg-white text-slate-900 hover:bg-slate-100 border-none shadow-lg transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
+                          View Details
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
 
-                <Button className="w-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-indigo-600 dark:hover:bg-indigo-400 transition-colors">
-                   Add to Cart
-                </Button>
+                {/* Content Area */}
+                <div className="p-6 flex flex-col flex-grow">
+                  <div className="flex justify-between items-start mb-2">
+                    <div>
+                        <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1">
+                          {product.category}
+                        </p>
+                        <Link href={`/products/${product.id}`}>
+                          <h3 className="font-bold text-lg text-slate-900 dark:text-white leading-tight group-hover:text-indigo-600 transition-colors cursor-pointer">
+                            {product.name}
+                          </h3>
+                        </Link>
+                    </div>
+                    <span className="font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded text-sm">
+                        ${product.price}
+                    </span>
+                  </div>
+                  
+                  <p className="text-slate-500 dark:text-slate-400 text-sm line-clamp-2 mb-4 flex-grow">
+                    {product.description}
+                  </p>
+
+                  <Link href={`/products/${product.id}`} className="w-full">
+                    <Button className="w-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-indigo-600 dark:hover:bg-indigo-400 transition-colors">
+                      View Product
+                    </Button>
+                  </Link>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
         <div className="mt-8 md:hidden">
             <Link href="/products" className="w-full">
