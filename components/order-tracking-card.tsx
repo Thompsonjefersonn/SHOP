@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { ChevronRight, Clock, CheckCircle, Package, Truck } from "lucide-react"
+import { ChevronRight, Clock, CheckCircle, Package, Truck, XCircle } from "lucide-react"
 import type { Order } from "@/lib/order-context"
 
 interface OrderTrackingCardProps {
@@ -10,8 +10,11 @@ interface OrderTrackingCardProps {
 }
 
 export default function OrderTrackingCard({ order }: OrderTrackingCardProps) {
-  // Calculate estimated delivery date based on shipping method and creation date
+  // Calculate estimated delivery date
+  // Returns "Cancelled" string if status is cancelled
   const getEstimatedDelivery = () => {
+    if (order.status === "cancelled") return "Cancelled"
+
     const createdDate = new Date(order.createdAt)
     const daysToAdd = order.shippingMethod === "standard" ? 6 : order.shippingMethod === "express" ? 3 : 1
     const estimatedDate = new Date(createdDate.getTime() + daysToAdd * 24 * 60 * 60 * 1000)
@@ -49,6 +52,13 @@ export default function OrderTrackingCard({ order }: OrderTrackingCardProps) {
           icon: CheckCircle,
           description: "Order has been delivered",
         }
+      case "cancelled":
+        return {
+          label: "Cancelled",
+          color: "bg-red-100 text-red-800",
+          icon: XCircle,
+          description: "Order was cancelled",
+        }
       default:
         return {
           label: "Unknown",
@@ -61,9 +71,23 @@ export default function OrderTrackingCard({ order }: OrderTrackingCardProps) {
 
   const statusInfo = getStatusInfo()
   const StatusIcon = statusInfo.icon
+  const isCancelled = order.status === "cancelled"
+
+  // Logic untuk progress bar width
+  const getProgressWidth = () => {
+    if (isCancelled) return "100%"
+    switch (order.status) {
+      case "pending": return "25%"
+      case "confirmed": return "50%"
+      case "shipped": return "75%"
+      case "delivered": return "100%"
+      default: return "0%"
+    }
+  }
 
   return (
     <div className="bg-white rounded-lg border border-border p-6 hover:shadow-md transition-shadow">
+      {/* Header Section */}
       <div className="flex items-start justify-between mb-4">
         <div className="flex-1">
           <div className="flex items-center gap-3 mb-2">
@@ -89,48 +113,39 @@ export default function OrderTrackingCard({ order }: OrderTrackingCardProps) {
           <div className="flex-1">
             <div className="h-2 bg-neutral-200 rounded-full overflow-hidden">
               <div
-                className="h-full bg-primary transition-all duration-300"
-                style={{
-                  width:
-                    order.status === "pending"
-                      ? "25%"
-                      : order.status === "confirmed"
-                        ? "50%"
-                        : order.status === "shipped"
-                          ? "75%"
-                          : "100%",
-                }}
+                className={`h-full transition-all duration-300 ${isCancelled ? "bg-red-500" : "bg-primary"}`}
+                style={{ width: getProgressWidth() }}
               />
             </div>
           </div>
         </div>
+        
+        {/* Progress Labels */}
         <div className="grid grid-cols-4 gap-2 text-xs text-neutral-600 font-medium">
           <div className="text-center">
-            <span
-              className={
-                order.status !== "pending" &&
-                order.status !== "confirmed" &&
-                order.status !== "shipped" &&
-                order.status !== "delivered"
-                  ? ""
-                  : order.status === "pending"
-                    ? "text-primary"
-                    : ""
-              }
-            >
-              Order Placed
+             <span className={!isCancelled && order.status === "pending" ? "text-primary" : ""}>
+               Order Placed
+             </span>
+          </div>
+          <div className="text-center">
+            <span className={!isCancelled && order.status === "confirmed" ? "text-primary" : ""}>
+              Confirmed
             </span>
           </div>
           <div className="text-center">
-            <span className={order.status === "pending" ? "" : "text-primary"}>Confirmed</span>
-          </div>
-          <div className="text-center">
-            <span className={order.status === "pending" || order.status === "confirmed" ? "" : "text-primary"}>
+            <span className={!isCancelled && order.status === "shipped" ? "text-primary" : ""}>
               Shipped
             </span>
           </div>
           <div className="text-center">
-            <span className={order.status === "delivered" ? "text-green-600 font-semibold" : ""}>Delivered</span>
+            {/* Jika Cancelled, ganti teks "Delivered" menjadi "Cancelled" berwarna merah */}
+            {isCancelled ? (
+              <span className="text-red-600 font-semibold">Cancelled</span>
+            ) : (
+              <span className={order.status === "delivered" ? "text-green-600 font-semibold" : ""}>
+                Delivered
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -149,7 +164,9 @@ export default function OrderTrackingCard({ order }: OrderTrackingCardProps) {
         </div>
         <div>
           <p className="text-xs text-neutral-600 mb-1">Estimated Delivery</p>
-          <p className="font-medium text-sm">{getEstimatedDelivery()}</p>
+          <p className={`font-medium text-sm ${isCancelled ? "text-red-600" : ""}`}>
+            {getEstimatedDelivery()}
+          </p>
         </div>
         <div>
           <p className="text-xs text-neutral-600 mb-1">Items</p>
@@ -178,7 +195,8 @@ export default function OrderTrackingCard({ order }: OrderTrackingCardProps) {
             <ChevronRight className="w-4 h-4" />
           </Button>
         </Link>
-        {order.status === "delivered" && (
+        {/* Tombol Review hanya muncul jika Delivered DAN tidak Cancelled */}
+        {order.status === "delivered" && !isCancelled && (
           <Link href={`/products/${order.items[0]?.productId}#reviews`}>
             <Button variant="ghost" size="sm">
               Leave Review
